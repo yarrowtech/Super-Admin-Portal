@@ -15,8 +15,13 @@ const resolveManagerScope = async (manager, session = null) => {
   if (!mongoose.isObjectIdOrHexString(id)) throw Object.assign(new Error('Manager identity required'), { statusCode: 403 });
   const managerId = new mongoose.Types.ObjectId(String(id));
   const global = hasGlobalScope(manager);
-  const projects = global ? {} : { projectManager: managerId };
+  const ownedProjects = { projectManager: managerId };
+  const projects = global ? {} : { $or: [
+    ownedProjects,
+    { 'itWorkspace.owner': managerId, 'itWorkspace.archivedAt': null },
+  ] };
   const projectIds = await Project.find(projects).session(session).distinct('_id');
+  const ownedProjectIds = global ? projectIds : await Project.find(ownedProjects).session(session).distinct('_id');
   const teamIds = await Team.find({ manager: managerId }).session(session).distinct('members.employee');
   const clauses = [{ _id: { $in: teamIds } }];
   // Preserve the established department-management rule; never widen missing departments.
@@ -27,9 +32,9 @@ const resolveManagerScope = async (manager, session = null) => {
   const employeeIds = await User.find(employees).session(session).distinct('_id');
   return {
     managerId, projects, projectIds, employees, employeeIds,
-    tasks: { $or: [{ assignedBy: managerId }, { project: { $in: projectIds } }, { assignedTo: { $in: employeeIds } }] },
+    tasks: { $or: [{ assignedBy: managerId }, { project: { $in: ownedProjectIds } }, { assignedTo: { $in: employeeIds } }] },
     leaves: { employee: { $in: employeeIds } },
     reports: { employee: { $in: employeeIds } },
   };
 };
-module.exports = { resolveManagerScope };
+module.exports = { resolveManagerScope, hasGlobalScope };

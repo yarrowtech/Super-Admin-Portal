@@ -12,7 +12,7 @@ test('journey is per-record, audited, scoped, concurrency-safe and filterable in
   try {
     const project = await Project.create({ name: 'Journey project', projectCode: 'JOURNEY', description: 'x', startDate: new Date(), status: 'in-progress', projectManager: new mongoose.Types.ObjectId() });
     const scope = [String(project._id)];
-    const actor = { id: String(new mongoose.Types.ObjectId()), role: 'ceo', name: 'Outreach owner' };
+    const actor = { id: String(new mongoose.Types.ObjectId()), role: 'admin', name: 'Outreach owner' };
     const records = await MarketingImport.create([
       { projectId: project._id, school: 'School A', locationRaw: 'Delhi', city: 'Delhi', state: 'Delhi', latitude: 28.6, longitude: 77.2, batchId: 'journey', email: 'first@example.com' },
       { projectId: project._id, school: 'School A', locationRaw: 'Delhi', city: 'Delhi', state: 'Delhi', latitude: 28.6, longitude: 77.2, batchId: 'journey', email: 'second@example.com' },
@@ -21,6 +21,7 @@ test('journey is per-record, audited, scoped, concurrency-safe and filterable in
     const config = service.getMarketingJourneyConfig(actor);
     assert.equal(config.stages.length, 15);
     assert.equal(config.canUpdate, true);
+    assert.equal(service.getMarketingJourneyConfig({ role: 'ceo' }).canUpdate, false);
     assert.equal(service.getMarketingJourneyConfig({ role: 'media_sales' }).canUpdate, false);
     const before = await service.getImportedRecord({ projectIds: scope, recordId: String(records[0]._id) });
     assert.equal(before.marketingStatus.currentStage, null);

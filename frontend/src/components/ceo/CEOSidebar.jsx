@@ -5,7 +5,6 @@ import { canAccessPortal, PORTALS } from '../../utils/rbac';
 import { useSidebar } from '../../context/SidebarContext';
 import SidebarPortalIdentity from '../common/SidebarPortalIdentity';
 import SidebarUserCard from '../common/SidebarUserCard';
-import useSupportUnread from '../../hooks/useSupportUnread';
 
 const MiniTooltip = memo(({ label }) => (
   <span
@@ -37,9 +36,7 @@ const menuItems = [
   { key: 'mediaAnalysis', label: 'Media Analysis', icon: 'analytics' },
   { key: 'marketingAnalytics', label: 'Marketing Analytics', icon: 'trending_up' },
   { key: 'salesQueryAnalytics', label: 'Sales Query Analytics', icon: 'query_stats' },
-  { key: 'legalApproval', label: 'Legal Approval', icon: 'gavel' },
   { key: 'reports', label: 'Reports', icon: 'summarize' },
-  { key: 'chat', label: 'Chat', icon: 'chat' },
   { key: 'notifications', label: 'Notifications', icon: 'notifications' },
 ];
 
@@ -47,7 +44,6 @@ const CEOSidebar = ({ currentView = 'dashboard', onViewChange }) => {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const { collapsed, toggle } = useSidebar();
-  const supportUnread = useSupportUnread();
 
   if (!canAccessPortal(user, PORTALS.CEO)) return null;
 
@@ -112,38 +108,6 @@ const CEOSidebar = ({ currentView = 'dashboard', onViewChange }) => {
       {/* Footer */}
       <div className="shrink-0 border-t border-neutral-100 px-2 pb-3 pt-2.5 dark:border-neutral-800">
         <div className="space-y-0.5">
-          {[
-            { key: 'settings', label: 'Settings', icon: 'settings' },
-            { key: 'support',  label: 'Support',  icon: 'support_agent' },
-          ].map((item) => {
-            const active = currentView === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => handleViewChange(item.key)}
-                aria-current={active ? 'page' : undefined}
-                className={`group relative flex w-full items-center gap-3 rounded-lg py-2.5 pl-3 pr-3 text-sm font-medium transition-all duration-150 ${
-                  active
-                    ? 'bg-[var(--portal-accent-soft)] text-[var(--portal-accent)]'
-                    : 'text-neutral-600 hover:translate-x-0.5 hover:bg-[var(--portal-accent-soft)] hover:text-[var(--portal-accent)] dark:text-neutral-400'
-                } ${collapsed ? 'justify-center px-0' : ''}`}
-                aria-label={collapsed ? item.label : undefined}
-              >
-                <span
-                  className={`material-symbols-outlined shrink-0 text-[18px] leading-none transition-none ${collapsed ? 'mx-auto' : ''}`}
-                  style={{ fontVariationSettings: `'FILL' ${active ? 1 : 0}` }}
-                >
-                  {item.icon}
-                </span>
-                {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
-                {!collapsed && item.key === 'support' && supportUnread > 0 && (
-                  <span className="shrink-0 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{supportUnread > 99 ? '99+' : supportUnread}</span>
-                )}
-                {collapsed && <MiniTooltip label={item.label} />}
-              </button>
-            );
-          })}
           <button
             type="button"
             onClick={handleLogout}

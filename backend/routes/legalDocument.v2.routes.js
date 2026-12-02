@@ -59,8 +59,8 @@ router.put('/:id/auto-save', authorize(ROLES.LAW_HEAD, ROLES.LAW_EMPLOYEE, ROLES
 router.put('/:id/save-draft', authorize(ROLES.LAW_HEAD, ROLES.LAW_EMPLOYEE, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.saveDraft);
 router.post('/:id/submit', authorize(ROLES.LAW_HEAD, ROLES.LAW_EMPLOYEE, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.submit);
 router.patch('/:id/customer-agreement', authorize(ROLES.LAW_HEAD, ROLES.LAW_EMPLOYEE, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.setCustomerAgreement);
-router.post('/:id/approve', authorize(ROLES.CEO, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.approve);
-router.post('/:id/reject', authorize(ROLES.CEO, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.reject);
+router.post('/:id/approve', authorize(ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.approve);
+router.post('/:id/reject', authorize(ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.reject);
 router.delete('/:id', authorize(ROLES.LAW_HEAD, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.deleteDocument);
 router.post('/:id/restore-trash', authorize(ROLES.LAW_HEAD, ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.restoreFromTrash);
 router.delete('/:id/permanent', authorize(ROLES.ADMIN, ROLES.SUPER_ADMIN), ctrl.permanentDelete);

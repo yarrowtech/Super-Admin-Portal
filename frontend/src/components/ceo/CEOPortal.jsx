@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import CEOSidebar from './CEOSidebar';
 import { useSidebar } from '../../context/SidebarContext';
 const CEODashboard = lazy(() => import('./CEODashboard'));
-const CEOChatPage = lazy(() => import('../../pages/ceo/CEOChatPage'));
 const CEOReports = lazy(() => import('./CEOReports'));
 const CEOEmployees = lazy(() => import('./CEOEmployees'));
 const DepartmentStats = lazy(() => import('./DepartmentStats'));
@@ -14,10 +13,7 @@ const CEOSalesQueryAnalyticsPage = lazy(() => import('./CEOSalesQueryAnalyticsPa
 // Own chunk: this page pulls in Leaflet, which should not weigh down the other views.
 const CEOMarketingAnalytics = lazy(() => import('./marketing/CEOMarketingAnalytics'));
 const CEONotifications = lazy(() => import('./CEONotifications'));
-const CEOLegalApproval = lazy(() => import('./CEOLegalApproval'));
 const ProjectOverviewPage = lazy(() => import('../shared/ProjectOverviewPage'));
-const CEOSettingsPage = lazy(() => import('../shared/PortalSettingsPage').then(m => ({ default: () => <m.default portalLabel="CEO" accentColor="#ef4444" /> })));
-const CEOSupportPage = lazy(() => import('../shared/PortalSupportPage').then(m => ({ default: () => <m.default portal="ceo" portalLabel="CEO" accentColor="#ef4444" /> })));
 import { NotificationProvider } from '../../context/NotificationContext';
 import MobilePortalNav from '../common/MobilePortalNav';
 
@@ -33,11 +29,7 @@ const ceoMobileItems = [
   { key: 'salesQueryAnalytics', label: 'Sales Query Analytics', icon: 'query_stats' },
   { key: 'reports', label: 'Reports', icon: 'summarize' },
   { key: 'projectUpdates', label: 'Project Updates', icon: 'update' },
-  { key: 'legalApproval', label: 'Legal Approval', icon: 'gavel' },
-  { key: 'chat', label: 'Chat', icon: 'forum' },
   { key: 'notifications', label: 'Notifications', icon: 'notifications' },
-  { key: 'settings', label: 'Settings', icon: 'settings' },
-  { key: 'support', label: 'Support', icon: 'support_agent' },
 ];
 
 // `initialView` lets a real route deep-link straight to one module (e.g.
@@ -47,9 +39,10 @@ const ceoMobileItems = [
 const CEOPortal = ({ initialView = null }) => {
   const { collapsed } = useSidebar();
   const [currentView, setCurrentView] = useState(() => {
-    if (initialView) return initialView;
+    if (ceoMobileItems.some(({ key }) => key === initialView)) return initialView;
     try {
-      return localStorage.getItem('ceo-portal-current-view') || 'dashboard';
+      const savedView = localStorage.getItem('ceo-portal-current-view');
+      return ceoMobileItems.some(({ key }) => key === savedView) ? savedView : 'dashboard';
     } catch {
       return 'dashboard';
     }
@@ -58,7 +51,9 @@ const CEOPortal = ({ initialView = null }) => {
   useEffect(() => {
     try {
       localStorage.setItem('ceo-portal-current-view', currentView);
-    } catch {}
+    } catch {
+      // Storage may be unavailable in private or restricted browser sessions.
+    }
   }, [currentView]);
 
   const renderContent = () => {
@@ -75,8 +70,6 @@ const CEOPortal = ({ initialView = null }) => {
         return <CEOEmployees />;
       case 'productInsights':
         return <CEOProductInsights />;
-      case 'chat':
-        return <CEOChatPage />;
       case 'departmentStats':
         return <DepartmentStats />;
       case 'mediaAnalysis':
@@ -89,12 +82,6 @@ const CEOPortal = ({ initialView = null }) => {
         return <CEOProjectUpdates />;
       case 'notifications':
         return <CEONotifications />;
-      case 'legalApproval':
-        return <CEOLegalApproval />;
-      case 'settings':
-        return <CEOSettingsPage />;
-      case 'support':
-        return <CEOSupportPage />;
       default:
         return <CEODashboard onNavigate={setCurrentView} />;
     }

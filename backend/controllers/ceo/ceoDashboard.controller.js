@@ -4,7 +4,9 @@ const User = require('../../models/auth/User');
 const Project = require('../../models/common/Project');
 const Task = require('../../models/common/Task');
 const WorkReport = require('../../models/hr/StaffWorkReport');
-const SupportTicket = require('../../models/common/Notification');
+const SupportTicket = require('../../models/PortalSupportTicket');
+const { ROLES } = require('../../config/roles');
+const OPEN_SUPPORT_STATUSES = ['open', 'in_progress'];
 const Leave = require('../../models/hr/Leave');
 const Invoice = require('../../models/finance/Invoice');
 const Expense = require('../../models/finance/Expense');
@@ -159,7 +161,7 @@ exports.getDashboard = async (req, res) => {
       newHireCount,
       managerCount
     ] = await Promise.all([
-      User.countDocuments({ isActive: true }),
+      User.countDocuments(),
       User.countDocuments({ isActive: true }),
       User.aggregate([
         { $match: { isActive: true } },
@@ -264,13 +266,13 @@ exports.getDashboard = async (req, res) => {
         .limit(5)
         .populate('employee', 'firstName lastName department')
         .lean(),
-      SupportTicket.countDocuments({ status: { $in: ['open', 'in-progress', 'waiting'] } }),
+      SupportTicket.countDocuments({ status: { $in: OPEN_SUPPORT_STATUSES } }),
       SupportTicket.countDocuments({ status: { $in: ['resolved', 'closed'] } }),
       SupportTicket.countDocuments(),
-      SupportTicket.find({ status: { $in: ['open', 'in-progress', 'waiting'] } })
-        .sort({ priority: -1, createdAt: -1 })
+      SupportTicket.find({ status: { $in: OPEN_SUPPORT_STATUSES } })
+        .sort({ createdAt: -1 })
         .limit(5)
-        .select('title priority status department createdAt')
+        .select('subject priority portal createdAt')
         .lean(),
       Invoice.aggregate([
         {
@@ -286,7 +288,7 @@ exports.getDashboard = async (req, res) => {
         }
       ]),
       User.countDocuments({ isActive: true, createdAt: { $gte: last30Days } }),
-      User.countDocuments({ role: 'manager' })
+      User.countDocuments({ role: ROLES.IT_MANAGER, isActive: true })
     ]);
 
     const [
@@ -354,7 +356,7 @@ exports.getDashboard = async (req, res) => {
         { $group: { _id: null, total: { $sum: 1 }, active: { $sum: { $cond: ['$isActive', 1, 0] } } } }
       ]),
       SupportTicket.aggregate([
-        { $group: { _id: null, total: { $sum: 1 }, open: { $sum: { $cond: [{ $in: ['$status', ['open', 'in-progress', 'waiting']] }, 1, 0] } } } }
+        { $group: { _id: null, total: { $sum: 1 }, open: { $sum: { $cond: [{ $in: ['$status', OPEN_SUPPORT_STATUSES] }, 1, 0] } } } }
       ]),
       Expense.aggregate([
         { $match: { incurredDate: { $gte: last30Days, $lte: now } } },
@@ -568,8 +570,8 @@ exports.getDashboard = async (req, res) => {
         id: ticket._id?.toString?.() || index,
         type,
         icon,
-        title: ticket.title,
-        description: `${ticket.department || 'General'} · ${toTitleCase(priority || 'normal')} priority`,
+        title: ticket.subject,
+        description: `${ticket.portal || 'General'} · ${toTitleCase(priority || 'normal')} priority`,
         time: relativeTimeFromNow(ticket.createdAt),
         severity: priority || 'medium'
       };
@@ -929,7 +931,7 @@ exports.getReports = async (req, res) => {
       invoicesForProduct,
       revenueByDepartmentRows
     ] = await Promise.all([
-      User.countDocuments({ isActive: true }),
+      User.countDocuments(),
       User.countDocuments({ isActive: true }),
       Invoice.aggregate([
         { $match: { issueDate: dateMatch } },

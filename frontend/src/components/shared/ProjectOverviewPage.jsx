@@ -279,6 +279,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
   const navigate = useNavigate();
   const resolvedPortalKey = portalKey === 'employee' ? resolveEmployeePortalKey(user) : portalKey;
   const fallback = PORTAL_DEFAULTS[resolvedPortalKey] || PORTAL_DEFAULTS.manager;
+  const isItWorkspaceOverview = resolvedPortalKey === 'it' || resolvedPortalKey === 'manager';
   const [projects, setProjects] = useState([]);
 
   // Project selection lives in the URL (?projectId=…) rather than purely
@@ -318,11 +319,18 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
       .then((res) => {
         if (!alive) return;
         const rows = res?.data?.items || res?.data?.data?.items || [];
-        const visibleRows = rows.length ? rows : canonicalProjectRows();
+        const visibleRows = rows.length || isItWorkspaceOverview ? rows : canonicalProjectRows();
         setProjects(visibleRows);
       })
-      .catch(() => {
-        projectAccessApi.getMyProjects(token)
+      .catch((err) => {
+        if (isItWorkspaceOverview) {
+          if (alive) {
+            setProjects([]);
+            setError(err.message || 'Failed to load project overview.');
+          }
+          return;
+        }
+        return projectAccessApi.getMyProjects(token)
           .then((res) => {
             if (!alive) return;
             const payload = res?.data || res?.data?.data || {};
@@ -341,7 +349,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
     return () => {
       alive = false;
     };
-  }, [token, resolvedPortalKey]);
+  }, [token, resolvedPortalKey, isItWorkspaceOverview]);
 
   useEffect(() => {
     let alive = true;
@@ -433,6 +441,11 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                 {selectedId && (
                   <Button variant="secondary" size="sm" onClick={() => selectProject('')} icon={<span className="material-symbols-outlined text-[16px]">arrow_back</span>}>
                     Back to Projects
+                  </Button>
+                )}
+                {resolvedPortalKey === 'manager' && (
+                  <Button variant="accent" size="sm" onClick={() => navigate('/manager/projects')}>
+                    Manage IT workspaces
                   </Button>
                 )}
                 <ThemeToggleButton />
@@ -537,8 +550,8 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
           ) : (
             <EmptyState
               icon="folder_off"
-              title={projects.length ? 'No projects match your search or filter' : 'No projects are available for this overview'}
-              description={projects.length ? 'Try a different search term or status.' : 'Project cards will appear here once project data is available.'}
+              title={projects.length ? 'No projects match your search or filter' : isItWorkspaceOverview ? 'No IT project workspaces available' : 'No projects are available for this overview'}
+              description={projects.length ? 'Try a different search term or status.' : isItWorkspaceOverview ? 'Workspaces appear here when you have access to them.' : 'Project cards will appear here once project data is available.'}
             />
           )}
         </section>
@@ -547,8 +560,8 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
         {selectedId && detailError === 'not_found' && (
           <div className={`${cardClass} flex flex-col items-center py-10 text-center`}>
             <span className="material-symbols-outlined text-[32px] text-slate-300 dark:text-neutral-700">search_off</span>
-            <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-neutral-100">Project not found</h3>
-            <p className="mt-1 max-w-sm text-sm text-slate-500 dark:text-neutral-400">The requested project does not exist or you may not have access.</p>
+            <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-neutral-100">{isItWorkspaceOverview ? 'IT workspace unavailable' : 'Project not found'}</h3>
+            <p className="mt-1 max-w-sm text-sm text-slate-500 dark:text-neutral-400">{isItWorkspaceOverview ? 'Choose an IT workspace from the available projects.' : 'The requested project does not exist or you may not have access.'}</p>
             <Button variant="secondary" size="sm" className="mt-4" onClick={() => selectProject('')}>Back to Projects</Button>
           </div>
         )}

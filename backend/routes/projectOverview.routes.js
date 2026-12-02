@@ -1,4 +1,4 @@
-const { projectOverviewScope } = require('../services/projectOverviewAccess.service');
+const { projectOverviewScope, managerOverviewTaskScope } = require('../services/projectOverviewAccess.service');
 const express = require('express');
 const mongoose = require('mongoose');
 const { authenticate, authorize } = require('../middlewares/auth.middleware');
@@ -149,8 +149,8 @@ const resolvePortal = (req) => {
   return requested;
 };
 
-const projectFilter = (query = {}) => {
-  const filter = {
+const projectFilter = (query = {}, portal = null) => {
+  const filter = ['manager', 'it'].includes(portal) ? { 'itWorkspace.archivedAt': null } : {
     $or: [
       { name: { $in: allowedProjectRegexes } },
       { projectCode: { $in: allowedProjectRegexes } },
@@ -168,7 +168,7 @@ const listProjects = async (query = {}, user = {}, portal = null) => {
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 200, 1), 200);
   const skip = (page - 1) * limit;
-  const filter = { $and: [projectFilter(query), await projectOverviewScope(user, portal)] };
+  const filter = { $and: [projectFilter(query, portal), await projectOverviewScope(user, portal)] };
   const [items, total] = await Promise.all([
     Project.find(filter)
       .sort({ updatedAt: -1, _id: -1 })
@@ -188,8 +188,9 @@ const listProjects = async (query = {}, user = {}, portal = null) => {
   const realIds = pageItems.map((item) => item?._id).filter(Boolean);
   let countsByProject = new Map();
   if (realIds.length) {
+    const taskScope = portal === 'manager' ? await managerOverviewTaskScope(user) : {};
     const rows = await Task.aggregate([
-      { $match: { project: { $in: realIds } } },
+      { $match: { project: { $in: realIds }, ...taskScope } },
       { $group: { _id: { project: '$project', status: '$status' }, count: { $sum: 1 } } },
     ]);
     countsByProject = rows.reduce((map, row) => {
@@ -389,11 +390,12 @@ const getHrOverview = async (projectId) => {
   };
 };
 
-const getManagerOverview = async (project, projectId) => {
+const getManagerOverview = async (project, projectId, taskScope) => {
   const teamSize = Array.isArray(project.teamMembers) ? project.teamMembers.length : 0;
   const milestones = Array.isArray(project.milestones) ? project.milestones : [];
   const completed = milestones.filter((item) => item.status === 'completed').length;
-  const tasks = await Task.find({ $or: [{ project: projectId }, { projectId }] }).sort({ updatedAt: -1 }).limit(8).select('title status priority dueDate updatedAt').lean();
+  const projectTasks = taskScope ? { project: projectId, ...taskScope } : { $or: [{ project: projectId }, { projectId }] };
+  const tasks = await Task.find(projectTasks).sort({ updatedAt: -1 }).limit(8).select('title status priority dueDate updatedAt').lean();
   return {
     metrics: [
       { label: 'Progress', value: `${toNumber(project.progress)}%`, icon: 'trending_up' },
@@ -494,7 +496,8 @@ const getPortalOverview = async (portal, project, req) => {
   if (portal === 'finance') return getFinanceOverview(projectId);
   if (portal === 'hr') return getHrOverview(projectId);
   if (portal === 'employee') return getEmployeeOverview(req, projectId);
-  return getManagerOverview(project, projectId);
+  const taskScope = portal === 'manager' ? await managerOverviewTaskScope(req.user) : null;
+  return getManagerOverview(project, projectId, taskScope);
 };
 
 router.use(authenticate);
@@ -519,7 +522,7 @@ router.get('/projects/:projectId/overview', async (req, res) => {
     const q = new RegExp(`^${rawId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     const identity = id ? { _id: id } : { $or: [{ projectCode: q }, { name: q }] };
     const project = await Project.findOne({
-      $and: [identity, projectFilter({}), await projectOverviewScope(req.user, portal)],
+      $and: [identity, projectFilter({}, portal), await projectOverviewScope(req.user, portal)],
     }).lean();
     const resolvedProject = project;
     if (!resolvedProject) return res.status(404).json({ success: false, error: 'Project not found' });

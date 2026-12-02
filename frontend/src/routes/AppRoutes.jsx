@@ -2,6 +2,8 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Loader from '../components/common/Loader';
 import AccessDenied from '../components/common/AccessDenied';
+const AdminLegalApprovals = lazy(() => import('../components/ceo/CEOLegalApproval'));
+const AdminMarketingAnalytics = lazy(() => import('../components/ceo/marketing/CEOMarketingAnalytics'));
 const ApiManagementPage = lazy(() => import('../components/admin/ApiManagement'));
 import {
   LoginPage,
@@ -1170,6 +1172,36 @@ export default function AppRoutes() {
         />
 
         {/* ── Legal Document Management — Admin ── */}
+        <Route
+          path="/admin/legal-approvals"
+          element={
+            <PortalRoute portal={PORTALS.ADMIN}>
+              <PrivateRoute roles={adminRoles}>
+                {withPortal(AdminLayout, AdminLegalApprovals)}
+              </PrivateRoute>
+            </PortalRoute>
+          }
+        />
+        <Route
+          path="/admin/marketing-analytics"
+          element={
+            <PortalRoute portal={PORTALS.ADMIN}>
+              <PrivateRoute roles={adminRoles}>
+                {withPortal(AdminLayout, AdminMarketingAnalytics)}
+              </PrivateRoute>
+            </PortalRoute>
+          }
+        />
+        <Route
+          path="/admin/marketing-map"
+          element={
+            <PortalRoute portal={PORTALS.ADMIN}>
+              <PrivateRoute roles={adminRoles}>
+                <CEOMarketingMapPage />
+              </PrivateRoute>
+            </PortalRoute>
+          }
+        />
         <Route
           path="/admin/legal-docs"
           element={

@@ -256,8 +256,6 @@ const CEODashboard = ({ onNavigate }) => {
         icon: 'approval',
         title: `${realApprovals.length} approval${realApprovals.length === 1 ? '' : 's'} pending`,
         detail: realApprovals[0]?.detail || realApprovals[0]?.title || 'Awaiting executive decision.',
-        view: 'legalApproval',
-        cta: 'Review approvals',
       });
     }
 
@@ -298,8 +296,6 @@ const CEODashboard = ({ onNavigate }) => {
         icon: 'gavel',
         title: `${legalOverdue} overdue compliance item${legalOverdue === 1 ? '' : 's'}`,
         detail: `Legal compliance at ${dashboardData.complianceRisk?.legalCompliance || 'n/a'}.`,
-        view: 'legalApproval',
-        cta: 'Open Legal Approval',
       });
     }
 
@@ -408,10 +404,10 @@ const CEODashboard = ({ onNavigate }) => {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => onNavigate?.(item.view)}
-                    disabled={!onNavigate}
+                    onClick={item.view && onNavigate ? () => onNavigate(item.view) : undefined}
+                    disabled={!item.view || !onNavigate}
                     className="flex w-full items-start gap-2 rounded-lg border border-neutral-200 bg-white p-2.5 text-left transition-colors hover:border-neutral-300 hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-default dark:border-neutral-800 dark:bg-neutral-900 dark:hover:bg-neutral-800"
-                    aria-label={`${item.title}. ${item.cta}`}
+                    aria-label={item.cta ? `${item.title}. ${item.cta}` : item.title}
                   >
                     <span
                       className={`material-symbols-outlined shrink-0 text-[18px] ${
@@ -425,7 +421,7 @@ const CEODashboard = ({ onNavigate }) => {
                       {item.detail && (
                         <span className="mt-0.5 block truncate text-[11px] text-neutral-500 dark:text-neutral-400">{item.detail}</span>
                       )}
-                      {onNavigate && (
+                      {item.view && onNavigate && (
                         <span className="mt-1 block text-[10px] font-bold text-primary">{item.cta} →</span>
                       )}
                     </span>

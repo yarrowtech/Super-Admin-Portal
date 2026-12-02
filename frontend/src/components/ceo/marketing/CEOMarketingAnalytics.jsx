@@ -85,6 +85,7 @@ const toOptions = (values = [], allLabel) => [
 
 const CEOMarketingAnalytics = () => {
   const { token, user } = useAuth();
+  const canImport = ['admin', 'super_admin'].includes(user?.role);
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState(emptyFilters);
@@ -283,8 +284,8 @@ const CEOMarketingAnalytics = () => {
 
   // The dedicated marketing map resolves its EEC-B2B project from the server.
   const openGeographicMap = useCallback(() => {
-    navigate('/ceo/marketing-map');
-  }, [navigate]);
+    navigate(canImport ? '/admin/marketing-map' : '/ceo/marketing-map');
+  }, [canImport, navigate]);
 
   const openUnmapped = useCallback(() => {
     setDetail({ city: 'unmapped' });
@@ -613,10 +614,12 @@ const CEOMarketingAnalytics = () => {
                 )}
                 {/* Secondary to Load (§29): importing is a deliberate, occasional action,
                     so it sits beside the primary trigger without competing with it. */}
-                <Button type="button" variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
-                  <span className="material-symbols-outlined mr-1 text-[16px]">upload_file</span>
-                  Import Marketing Data
-                </Button>
+                {canImport && (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
+                    <span className="material-symbols-outlined mr-1 text-[16px]">upload_file</span>
+                    Import Marketing Data
+                  </Button>
+                )}
                 {/* Always available, including before any data is loaded: the map reads
                     imported records straight from our own database, so there is nothing to
                     wait for. */}
@@ -1348,7 +1351,7 @@ const CEOMarketingAnalytics = () => {
         {/* ── Import workflow (§2) ─────────────────────────────────────── */}
         {/* Mounted only while open, so the lazy chunk is fetched on first use and the
             drawer's state starts clean on every visit. */}
-        {importOpen && (
+        {canImport && importOpen && (
           <Suspense fallback={null}>
             <MarketingImportDrawer
               open

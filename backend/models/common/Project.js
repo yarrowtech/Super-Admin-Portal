@@ -85,6 +85,12 @@ const projectSchema = new mongoose.Schema(
         default: Date.now
       }
     }],
+    itWorkspace: {
+      owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      members: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+      description: String,
+      archivedAt: Date,
+    },
     technologies: [{
       type: String,
       trim: true

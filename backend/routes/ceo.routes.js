@@ -14,7 +14,7 @@ const { cacheGetResponses, invalidateCacheAfterMutation } = require('../middlewa
 const { marketingMapScope } = require('../middlewares/marketingMapScope.middleware');
 const { ROLES } = require('../config/roles');
 
-// All routes require authentication and CEO role
+// CEO and Admin have access to executive analytics.
 router.use(authenticate);
 router.use(authorize(ROLES.CEO, ROLES.ADMIN));
 router.use(authorizePortalAccess('ceo'));
@@ -47,8 +47,8 @@ router.get('/marketing-analytics/contacts/:contactId', marketingAnalyticsControl
 // Analyse is non-destructive: it parses, detects columns, validates and resolves
 // locations so the user can review before anything is written. Commit persists into the
 // selected project. Imported map points are aggregated counts only — no contact details.
-router.post('/marketing-analytics/import/analyze', uploadSpreadsheet('file'), marketingImportController.analyzeMarketingImport);
-router.post('/marketing-analytics/import', uploadSpreadsheet('file'), marketingImportController.commitMarketingImport);
+router.post('/marketing-analytics/import/analyze', authorize(ROLES.ADMIN), uploadSpreadsheet('file'), marketingImportController.analyzeMarketingImport);
+router.post('/marketing-analytics/import', authorize(ROLES.ADMIN), uploadSpreadsheet('file'), marketingImportController.commitMarketingImport);
 // This map is an EEC-B2B workspace; general marketing APIs retain their own project views.
 router.get('/marketing-analytics/map/crm', async (req, res) => {
   try {
@@ -68,9 +68,9 @@ router.get('/marketing-analytics/map/records', marketingImportController.getImpo
 router.get('/marketing-analytics/map/search', marketingImportController.searchImportedRecords);
 router.get('/marketing-analytics/map/unmapped', marketingImportController.getUnmappedImportedRecords);
 router.get('/marketing-analytics/map/records/:recordId', marketingImportController.getImportedRecord);
-router.patch('/marketing-analytics/map/records/:recordId/marketing-status', marketingImportController.updateMarketingStatus);
+router.patch('/marketing-analytics/map/records/:recordId/marketing-status', authorize(ROLES.ADMIN), marketingImportController.updateMarketingStatus);
 router.get('/marketing-analytics/import/journey', marketingImportController.getMarketingJourneyConfig);
-router.patch('/marketing-analytics/import/records/:recordId/marketing-status', marketingImportController.updateMarketingStatus);
+router.patch('/marketing-analytics/import/records/:recordId/marketing-status', authorize(ROLES.ADMIN), marketingImportController.updateMarketingStatus);
 router.get('/marketing-analytics/import/points', marketingImportController.getImportedMarketingPoints);
 // Detail views: the records behind a marker, and the records no marker could show. Both are
 // authorised, paginated and scoped to the caller's projects — the map itself gets counts only.
@@ -84,18 +84,18 @@ router.get('/departments', ceoController.getDepartmentAnalytics);
 router.get('/projects', ceoController.getProjectAnalytics);
 router.get('/notifications-graph', ceoController.getNotificationAnalytics);
 router.get('/reports', ceoController.getReports);
-router.get('/employees/list', ceoController.getAllEmployees);
+router.get('/employees/list', authorize(ROLES.ADMIN), ceoController.getAllEmployees);
 router.get('/departments/list', departmentStatsController.getDepartmentStats);
-router.post('/alert', ceoController.createAlert);
+router.post('/alert', authorize(ROLES.ADMIN), ceoController.createAlert);
 router.get('/notifications', ceoController.getNotifications);
-router.put('/notifications/:id/read', ceoController.markNotificationRead);
-router.put('/notifications/mark-all-read', ceoController.markAllNotificationsRead);
+router.put('/notifications/:id/read', authorize(ROLES.ADMIN), ceoController.markNotificationRead);
+router.put('/notifications/mark-all-read', authorize(ROLES.ADMIN), ceoController.markAllNotificationsRead);
 
 // CEO Chat routes
-router.get('/chat/threads', ceoChatController.getThreads);
-router.get('/chat/threads/:threadId/messages', ceoChatController.getMessages);
-router.post('/chat/threads/:threadId/messages', ceoChatController.postMessage);
-router.post('/chat/threads', ceoChatController.createThread);
-router.post('/chat/groups', ceoChatController.createGroupThread);
+router.get('/chat/threads', authorize(ROLES.ADMIN), ceoChatController.getThreads);
+router.get('/chat/threads/:threadId/messages', authorize(ROLES.ADMIN), ceoChatController.getMessages);
+router.post('/chat/threads/:threadId/messages', authorize(ROLES.ADMIN), ceoChatController.postMessage);
+router.post('/chat/threads', authorize(ROLES.ADMIN), ceoChatController.createThread);
+router.post('/chat/groups', authorize(ROLES.ADMIN), ceoChatController.createGroupThread);
 
 module.exports = router;

@@ -20,7 +20,7 @@ test('EEC-B2B map rejects other projects across points, records, search and stat
     const common = { school: 'Shared school', locationRaw: 'Delhi', city: 'Delhi', state: 'Delhi', latitude: 28.6, longitude: 77.2, batchId: 'scope' };
     const [own, other] = await MarketingImport.create([{ ...common, projectId: eec._id, marketingStatus: { currentStage: 'EMAIL_SENT' } }, { ...common, projectId: edify._id, marketingStatus: { currentStage: 'WON' } }]);
     assert.equal((await resolveMapProject()).id, String(eec._id));
-    const app = express(); app.use(express.json()); app.use((req, res, next) => { req.user = { id: String(new mongoose.Types.ObjectId()), role: 'ceo' }; next(); });
+    const app = express(); app.use(express.json()); app.use((req, res, next) => { req.user = { id: String(new mongoose.Types.ObjectId()), role: 'admin' }; next(); });
     app.use('/map', marketingMapScope);
     app.get('/map/points', controller.getImportedMarketingPoints);
     app.get('/map/records', controller.getImportedLocationRecords);

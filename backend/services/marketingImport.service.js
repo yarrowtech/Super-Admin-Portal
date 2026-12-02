@@ -526,7 +526,7 @@ async function getImportedRecord({ projectIds, recordId } = {}) {
 }
 
 
-const canUpdateMarketingStatus = (actor) => [ROLES.CEO, ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(actor?.role);
+const canUpdateMarketingStatus = (actor) => [ROLES.ADMIN, ROLES.SUPER_ADMIN].includes(actor?.role);
 function getMarketingJourneyConfig(actor) {
   return { stages, canUpdate: canUpdateMarketingStatus(actor), scope: 'record' };
 }

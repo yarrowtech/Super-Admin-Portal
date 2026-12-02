@@ -19,6 +19,10 @@ export const managerApi = {
   getProjectTeams: (token) => apiClient.get('/api/dept/manager/project-teams', token),
   createProjectTeam: (token, data) =>
     apiClient.post('/api/dept/manager/project-teams', data, token),
+  getItWorkspaces: (token) => apiClient.get('/api/dept/manager/it-workspaces', token, { cache: false }),
+  createItWorkspace: (token, id, data) => apiClient.post(`/api/dept/manager/it-workspaces/${id}`, data, token),
+  updateItWorkspace: (token, id, data) => apiClient.put(`/api/dept/manager/it-workspaces/${id}`, data, token),
+  archiveItWorkspace: (token, id) => apiClient.delete(`/api/dept/manager/it-workspaces/${id}`, token),
   getProjects: (token, params = {}) => apiClient.get('/api/dept/manager/projects?' + buildQueryString(params), token),
   createProject: (token, data) => apiClient.post('/api/dept/manager/projects', data, token),
   updateProject: (token, projectId, data) => apiClient.put(`/api/dept/manager/projects/${projectId}`, data, token),

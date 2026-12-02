@@ -66,3 +66,34 @@ test('manager task creation rejects missing project and unrelated employee', asy
   await assert.rejects(saveTask({ actor: manager, body }), { statusCode: 400 });
   await assert.rejects(saveTask({ actor: manager, body: { ...body, assignedTo: outsider._id } }), { statusCode: 403 });
 });
+
+test('IT workspace lifecycle preserves the global project and validates team membership', async () => {
+  const Project = require('../models/common/Project');
+  const workspaces = require('../controllers/manager/itWorkspace.controller');
+  const project = await Project.create({
+    name: 'Workspace Lifecycle', projectCode: 'WORKSPACE-LIFECYCLE',
+    description: 'Global scope', projectManager: outsider._id, startDate: new Date(),
+  });
+  const call = async (handler, body = {}) => {
+    const result = { code: 200 };
+    const res = {
+      status(code) { result.code = code; return this; },
+      json(payload) { result.payload = payload; return this; },
+    };
+    await handler({ user: manager, params: { id: project.id }, body }, res, (error) => { throw error; });
+    return result;
+  };
+  assert.equal((await call(workspaces.save(true), { memberIds: [outsider.id] })).code, 400);
+  assert.equal((await call(workspaces.save(true), { description: 'IT delivery', memberIds: [employee.id] })).code, 201);
+  assert.equal((await call(workspaces.save(true))).code, 409);
+  assert.equal((await call(workspaces.save(false), { description: 'Updated IT delivery', memberIds: [employee.id] })).code, 200);
+  assert.ok((await resolveManagerScope(manager)).projectIds.map(String).includes(project.id));
+  assert.equal((await call(workspaces.archive)).code, 200);
+  assert.equal((await call(workspaces.save(false))).code, 404);
+  const saved = await Project.findById(project.id);
+  assert.equal(saved.description, 'Global scope');
+  assert.equal(saved.status, 'planning');
+  assert.equal(saved.projectCode, 'WORKSPACE-LIFECYCLE');
+  assert.equal(saved.itWorkspace.description, 'Updated IT delivery');
+  assert.ok(saved.itWorkspace.archivedAt);
+});

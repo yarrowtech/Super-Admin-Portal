@@ -10,7 +10,7 @@ const PortalAccess = require('../models/superAdmin/PortalAccess');
 const logService = require('../services/log.service');
 const jwtConfig = require('../config/jwt');
 const constants = require('../config/constants');
-const { getRolePermissions } = require('../config/roles');
+const { ROLES, getRolePermissions } = require('../config/roles');
 const env = require('../config/env');
 
 const toLogId = (value) => {
@@ -245,6 +245,19 @@ const authenticate = async (req, res, next) => {
       });
       setRequestContext({ logger: req.log });
     }
+    const isRead = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    const isAccountAction = req.baseUrl === '/api/auth' && (
+      (req.method === 'POST' && ['/logout', '/logout-all'].includes(req.path)) ||
+      (req.method === 'PUT' && req.path === '/change-password')
+    );
+    if (req.user.role === ROLES.CEO && !isRead && !isAccountAction) {
+      return res.status(403).json({
+        success: false,
+        error: 'The CEO role has read-only access.',
+        code: 'CEO_READ_ONLY'
+      });
+    }
+
     logAuthEvent(req, 'info', 'success', 'Authentication succeeded');
 
     next();

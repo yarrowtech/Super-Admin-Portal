@@ -1,3 +1,4 @@
+import ItWorkspaceManager from './ItWorkspaceManager';
 import ManagerContextDialog from './ManagerContextDialog';
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -363,6 +364,7 @@ export const ManagerProjectsPage = () => {
 
   return (
     <Page title="Projects" description="Projects you actively manage. Progress reflects completed tasks, excluding cancelled work." icon="folder_open">
+      <ItWorkspaceManager />
       <FilterToolbar
         search={{ value: search, onChange: (v) => { setSearch(v); setPage(1); }, placeholder: 'Search projects…' }}
         primaryFilters={[

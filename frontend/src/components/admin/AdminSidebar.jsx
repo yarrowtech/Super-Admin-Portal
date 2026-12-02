@@ -107,6 +107,18 @@ const navItems = [
     description: 'Legal document registry'
   },
   {
+    label: 'Legal Approvals',
+    icon: 'fact_check',
+    path: '/admin/legal-approvals',
+    description: 'Review pending legal documents'
+  },
+  {
+    label: 'Marketing Data',
+    icon: 'trending_up',
+    path: '/admin/marketing-analytics',
+    description: 'Manage marketing imports and statuses'
+  },
+  {
     label: 'Legal Library',
     icon: 'library_books',
     path: '/admin/legal-library',

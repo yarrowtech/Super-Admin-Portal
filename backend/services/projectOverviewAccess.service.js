@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const { getAccessibleProjects, getUserProjectAssignments } = require('../utils/projectAccess');
+const Task = require('../models/common/Task');
+const { resolveManagerScope, hasGlobalScope } = require('./managerScope.service');
 const { ROLE_HIERARCHY } = require('../config/roles');
 
 // Department heads and managers oversee their whole department, so an unassigned head is
@@ -10,17 +12,32 @@ const { ROLE_HIERARCHY } = require('../config/roles');
 const OVERSIGHT_LEVEL = 50;
 const hasOversight = (user = {}) => (ROLE_HIERARCHY[String(user.role || '').toLowerCase()] || 0) >= OVERSIGHT_LEVEL;
 
-// Manager Portal specifically must use the exact same "which projects can this
-// person see" definition as its own Dashboard/Projects/Tasks/Team pages
-// (managerScope.service.js), so Project Overview never shows a different
-// project count than the rest of the Manager Portal for the same login.
-// Every other portal keeps its existing canonical-registry/assignment-based
-// matching below, unchanged.
+const managerTeamTaskFilter = (managerId, employeeIds) => ({
+  $or: [{ assignedBy: managerId }, { assignedTo: { $in: employeeIds } }],
+});
+
+const managerOverviewTaskScope = async (user) => {
+  if (hasGlobalScope(user)) return {};
+  const { managerId, employeeIds } = await resolveManagerScope(user);
+  return managerTeamTaskFilter(managerId, employeeIds);
+};
+
+// A global project can have IT work even when its project owner is in another
+// department. These associations apply to the read-only Manager overview.
 const projectOverviewScope = async (user = {}, portal = null) => {
   if (portal === 'manager') {
-    const { resolveManagerScope } = require('./managerScope.service');
-    const scope = await resolveManagerScope(user);
-    return scope.projects;
+    if (hasGlobalScope(user)) return {};
+    const { managerId, employeeIds } = await resolveManagerScope(user);
+    const projectIds = await Task.distinct('project', {
+      project: { $ne: null },
+      ...managerTeamTaskFilter(managerId, employeeIds),
+    });
+    return { $or: [
+      { 'itWorkspace.owner': managerId, 'itWorkspace.archivedAt': null },
+      { projectManager: managerId },
+      { 'teamMembers.employee': { $in: [managerId, ...employeeIds] } },
+      { _id: { $in: projectIds } },
+    ] };
   }
 
   if (['admin', 'super_admin', 'ceo'].includes(user.role)) return {};
@@ -42,9 +59,12 @@ const projectOverviewScope = async (user = {}, portal = null) => {
   const id = user._id || user.id;
   const clauses = mongoose.isObjectIdOrHexString(id)
     ? [{ projectManager: id }, { 'teamMembers.employee': id }] : [];
+  if (['it', 'hr'].includes(portal) && mongoose.isObjectIdOrHexString(id)) {
+    clauses.push({ 'itWorkspace.members': id, 'itWorkspace.archivedAt': null });
+  }
   const accessible = getAccessibleProjects(user).filter((project) => project.accessGranted);
   const names = accessible.flatMap((project) => [project.name, project.code, ...(project.aliases || [])]);
   if (names.length) clauses.push({ name: { $in: names } }, { projectCode: { $in: names } });
   return clauses.length ? { $or: clauses } : { _id: { $in: [] } };
 };
-module.exports = { projectOverviewScope };
+module.exports = { projectOverviewScope, managerOverviewTaskScope };

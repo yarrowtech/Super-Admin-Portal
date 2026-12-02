@@ -96,6 +96,17 @@ test.after(async () => {
 const F = '/api/dept/finance';
 const invoiceBody = { clientName: 'Acme Corp', clientEmail: 'ap@acme.test', dueDate: '2026-12-31', gstRate: 18, items: [{ description: 'Consulting', quantity: 10, rate: 1000, taxRate: 18 }] };
 
+test('CEO can read analytics but cannot write through CEO or shared routes', async () => {
+  expectStatus(await api('GET', '/api/ceo/employees-analytics', 'ceo'), 200, 'employee analytics');
+  expectStatus(await api('GET', '/api/ceo/employees/list', 'ceo'), 403, 'employee directory');
+  for (const prefix of ['/api/ceo', '/api/dept/ceo']) {
+    const denied = expectStatus(await api('POST', `${prefix}/alert`, 'ceo', {}), 403, 'CEO alert');
+    assert.equal(denied.code, 'CEO_READ_ONLY');
+  }
+  const denied = expectStatus(await api('POST', `/api/legal/${ids.project}/approve`, 'ceo', {}), 403, 'CEO legal approval');
+  assert.equal(denied.code, 'CEO_READ_ONLY');
+});
+
 test('finance: read-only roles and the head-only areas are enforced over HTTP', async () => {
   expectStatus(await api('POST', `${F}/invoices`, 'ceo', invoiceBody), 403, 'CEO create invoice');
   expectStatus(await api('POST', `${F}/invoices`, 'hr', invoiceBody), 403, 'HR create invoice');

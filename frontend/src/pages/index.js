@@ -84,7 +84,6 @@ export const EmployeeProfileRoute = lazy(() => import('../components/employee/Em
 export const EmployeeChatPage = lazy(() => import('../components/employee/EmployeeWorkspacePages').then(m => ({ default: m.EmployeeChatPage })));
 export const ManagerDashboardPage = lazy(() => import('../components/manager/ManagerWorkspacePages').then(m => ({ default: m.ManagerDashboardPage })));
 export const ManagerTeamPage = lazy(() => import('../components/manager/ManagerWorkspacePages').then(m => ({ default: m.ManagerTeamPage })));
-export const ManagerProjectsPage = lazy(() => import('../components/manager/ManagerWorkspacePages').then(m => ({ default: m.ManagerProjectsPage })));
 export const ManagerTasksPage = lazy(() => import('../components/manager/ManagerTasksBoardPage'));
 export const ManagerWorkReviewsPage = lazy(() => import('../components/manager/ManagerWorkspacePages').then(m => ({ default: m.ManagerWorkReviewsPage })));
 export const ManagerLeavePage = lazy(() => import('../components/manager/ManagerWorkspacePages').then(m => ({ default: m.ManagerLeavePage })));

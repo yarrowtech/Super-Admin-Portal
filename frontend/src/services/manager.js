@@ -13,7 +13,21 @@ const buildQueryString = (params = {}) => {
   return search.toString();
 };
 
+const itWorkspacePath = (projectId) => `/api/dept/manager/it-workspaces/${projectId}`;
+
 export const managerApi = {
+  getItWorkspaceProfile: (token, projectId) => apiClient.get(`${itWorkspacePath(projectId)}/profile`, token, { cache: false }),
+  updateItWorkspaceProfile: (token, projectId, data) => apiClient.put(`${itWorkspacePath(projectId)}/profile`, data, token),
+  saveItWorkspaceMilestone: (token, projectId, id, data) => id
+    ? apiClient.put(`${itWorkspacePath(projectId)}/milestones/${id}`, data, token)
+    : apiClient.post(`${itWorkspacePath(projectId)}/milestones`, data, token),
+  uploadItWorkspaceFile: (token, projectId, kind, file) => {
+    const data = new FormData();
+    data.append('file', file);
+    return apiClient.upload(`${itWorkspacePath(projectId)}/files/${kind}`, data, token);
+  },
+  downloadItWorkspaceFile: (token, projectId, kind, filename) => apiClient.download(`${itWorkspacePath(projectId)}/files/${kind}`, token, filename),
+  getItWorkspaceLogo: (token, projectId) => apiClient.getBlob(`${itWorkspacePath(projectId)}/files/logo`, token),
   getDashboard: (token) => apiClient.get('/api/dept/manager/dashboard', token),
   getTeam: (token) => apiClient.get('/api/dept/manager/team', token),
   getProjectTeams: (token) => apiClient.get('/api/dept/manager/project-teams', token),

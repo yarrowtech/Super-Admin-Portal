@@ -390,6 +390,7 @@ module.exports = {
   normalizeProjectKey,
   normalizeProjectAssignments,
   getUserProjectAssignments,
+  isAssignmentActive,
   getAccessibleProjects,
   buildProjectAccessSummary,
   buildAccessTokenPayload,

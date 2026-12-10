@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import ItWorkspaceDetails from '../manager/ItWorkspaceDetails';
+import ItWorkspaceManager from '../manager/ItWorkspaceManager';
+import { findProjectByOverviewSlug, getProjectOverviewPath } from '../../utils/projectOverviewPath';
 import { useAuth } from '../../context/AuthContext';
 import { departmentApi } from '../../services/departments';
-import { projectAccessApi } from '../../services/projectAccess';
-import { CANONICAL_PROJECTS, findCanonicalProject } from '../../config/projectNames';
+import { findCanonicalProject } from '../../config/projectNames';
 import ThemeToggleButton from '../common/ThemeToggleButton';
 import StatusBadge from '../common/StatusBadge';
 import Button from '../common/Button';
@@ -81,17 +83,6 @@ const EMPTY_SECTIONS = [
 ];
 
 const getProjectId = (project) => String(project?._id || project?.id || project?.value || project?.code || project?.projectCode || '');
-const canonicalProjectRows = () => CANONICAL_PROJECTS.map((project) => ({
-  id: project.code,
-  code: project.code,
-  projectCode: project.code,
-  name: project.name,
-  description: project.description,
-  status: 'in-progress',
-  progress: 0,
-  virtual: true,
-}));
-
 const defaultMetrics = (portalKey, project = {}) => {
   const progress = Number(project?.progress) || 0;
   const map = {
@@ -274,7 +265,7 @@ const resolveEmployeePortalKey = (user) => {
   return 'employee';
 };
 
-const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride }) => {
+const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride, basePath }) => {
   const { token, user } = useAuth();
   const navigate = useNavigate();
   const resolvedPortalKey = portalKey === 'employee' ? resolveEmployeePortalKey(user) : portalKey;
@@ -282,17 +273,25 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
   const isItWorkspaceOverview = resolvedPortalKey === 'it' || resolvedPortalKey === 'manager';
   const [projects, setProjects] = useState([]);
 
-  // Project selection lives in the URL (?projectId=…) rather than purely
-  // local state — so a sidebar link, browser refresh, or back/forward
-  // navigation all land on the same project instead of silently resetting
-  // to the project grid.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get('projectId') || '';
-  const selectProject = (id) => {
-    const next = new URLSearchParams(searchParams);
-    if (id) next.set('projectId', id); else next.delete('projectId');
-    setSearchParams(next);
-  };
+  const { pathname, search: locationSearch, hash } = useLocation();
+  const { projectSlug } = useParams();
+  const managerOverview = portalKey === 'manager';
+  const path = pathname.replace(/\/+$/, '');
+  const overviewPath = basePath || (projectSlug ? path.slice(0, path.lastIndexOf('/')) : path);
+  const overviewParams = new URLSearchParams(locationSearch);
+  const workspaceView = overviewParams.get('view');
+  const legacyId = overviewParams.get('projectId') || '';
+  overviewParams.delete('projectId');
+  const overviewQuery = overviewParams.toString();
+  const slugProject = projectSlug ? findProjectByOverviewSlug(projectSlug, projects) : null;
+  const legacyProject = legacyId ? projects.find((row) =>
+    [getProjectId(row), row.projectCode, row.code].some((value) => value && String(value).toLowerCase() === legacyId.toLowerCase())
+  ) : null;
+  const selectedId = projectSlug ? getProjectId(slugProject) : getProjectId(legacyProject) || legacyId;
+
+  const projectListParams = new URLSearchParams(overviewQuery);
+  if (managerOverview) projectListParams.delete('view');
+  const clearProject = () => navigate({ pathname: overviewPath, search: projectListParams.toString() });
 
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -300,6 +299,11 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
   const [detailRetryToken, setDetailRetryToken] = useState(0);
+  const [projectListRevision, setProjectListRevision] = useState(0);
+  const refreshWorkspace = () => {
+    setProjectListRevision((revision) => revision + 1);
+    setDetailRetryToken((revision) => revision + 1);
+  };
   // Re-evaluate the greeting once a minute so it flips at hour boundaries.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -308,6 +312,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
   }, []);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sort, setSort] = useState('recent');
 
   useEffect(() => {
     let alive = true;
@@ -316,32 +321,22 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
     setError('');
     departmentApi
       .getProjectOverviewProjects(token, { portal: resolvedPortalKey, limit: 200 }, { forceRefresh: true })
-      .then((res) => {
+      .then(async (res) => {
+        const firstPage = res?.data?.data || res?.data || {};
+        const rows = [...(firstPage.items || [])];
+        for (let page = 2; alive && page <= (firstPage.pagination?.totalPages || 1); page += 1) {
+          const response = await departmentApi.getProjectOverviewProjects(
+            token, { portal: resolvedPortalKey, limit: 200, page }, { forceRefresh: true }
+          );
+          rows.push(...(response?.data?.items || response?.data?.data?.items || []));
+        }
         if (!alive) return;
-        const rows = res?.data?.items || res?.data?.data?.items || [];
-        const visibleRows = rows.length || isItWorkspaceOverview ? rows : canonicalProjectRows();
-        setProjects(visibleRows);
+        setProjects(rows);
       })
       .catch((err) => {
-        if (isItWorkspaceOverview) {
-          if (alive) {
-            setProjects([]);
-            setError(err.message || 'Failed to load project overview.');
-          }
-          return;
-        }
-        return projectAccessApi.getMyProjects(token)
-          .then((res) => {
-            if (!alive) return;
-            const payload = res?.data || res?.data?.data || {};
-            const rows = payload.accessibleProjects || payload.assignedProjects || payload.projects || [];
-            const visibleRows = rows.filter((project) => String(project.status || '').toLowerCase() !== 'blocked');
-            const resolvedRows = visibleRows.length ? visibleRows : canonicalProjectRows();
-            setProjects(resolvedRows);
-          })
-          .catch((err) => {
-            if (alive) setError(err.message || 'Failed to load project overview.');
-          });
+        if (!alive) return;
+        setProjects([]);
+        setError(err.message || 'Failed to load projects.');
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -349,7 +344,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
     return () => {
       alive = false;
     };
-  }, [token, resolvedPortalKey, isItWorkspaceOverview]);
+  }, [token, resolvedPortalKey, projectListRevision]);
 
   useEffect(() => {
     let alive = true;
@@ -378,17 +373,22 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
     };
   }, [token, selectedId, resolvedPortalKey, detailRetryToken]);
 
-  const selectedProject = useMemo(
-    () => (selectedId ? projects.find((project) => getProjectId(project) === selectedId) || null : null),
-    [projects, selectedId]
-  );
+  const selectedProject = projectSlug ? slugProject : legacyProject;
+  useEffect(() => {
+    if (!selectedProject) return;
+    const canonicalPath = getProjectOverviewPath(overviewPath, selectedProject, projects);
+    if (legacyId || (projectSlug && !canonicalPath.endsWith(`/${encodeURIComponent(projectSlug)}`))) {
+      navigate({ pathname: canonicalPath, search: overviewQuery, hash }, { replace: true });
+    }
+  }, [legacyId, projectSlug, overviewPath, overviewQuery, hash, selectedProject, projects, navigate]);
+
   const statusOptions = useMemo(
     () => Array.from(new Set(projects.map((project) => project.status).filter(Boolean))).sort(),
     [projects]
   );
   const visibleProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return projects.filter((project) => {
+    const matches = projects.filter((project) => {
       if (statusFilter && String(project.status || '') !== statusFilter) return false;
       if (!q) return true;
       const haystack = [project.name, project.description, project.projectCode, project.code]
@@ -397,16 +397,36 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [projects, search, statusFilter]);
+    if (sort === 'name') matches.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    if (sort === 'deadline') matches.sort((a, b) =>
+      (Date.parse(a.deadline || a.endDate) || Infinity) - (Date.parse(b.deadline || b.endDate) || Infinity)
+    );
+    if (sort === 'progress') matches.sort((a, b) =>
+      (b.taskProgress?.progressPercent ?? -1) - (a.taskProgress?.progressPercent ?? -1)
+    );
+    return matches;
+  }, [projects, search, statusFilter, sort]);
 
   const portalLabel = (portalKey === 'employee' ? null : portalName) || fallback.name;
-  const project = detail?.project || selectedProject || {};
+  const currentDetail = getProjectId(detail?.project) === selectedId ? detail : null;
+  const project = currentDetail?.project || selectedProject || {};
   const canonical = project ? findCanonicalProject(project) : null;
   const projectName = project?.name || canonical?.name || project?.projectCode || project?.code || 'Project';
   const projectDescription = project?.description || canonical?.description || 'Project workspace.';
-  const metrics = selectedProject ? (safeRows(detail?.metrics).length ? safeRows(detail?.metrics) : defaultMetrics(resolvedPortalKey, project)) : [];
-  const sections = selectedProject ? (safeRows(detail?.sections).length ? safeRows(detail?.sections) : EMPTY_SECTIONS) : [];
+  const metrics = selectedProject ? (safeRows(currentDetail?.metrics).length ? safeRows(currentDetail?.metrics) : defaultMetrics(resolvedPortalKey, project)) : [];
+  const sections = selectedProject ? (safeRows(currentDetail?.sections).length ? safeRows(currentDetail?.sections) : EMPTY_SECTIONS) : [];
   const [primarySection, ...restSections] = sections;
+  const managerProject = managerOverview && Boolean(selectedProject);
+  const canEditWorkspace = managerProject && (currentDetail?.managesItWorkspace ?? selectedProject?.managesItWorkspace);
+  const workspaceTabs = [
+    ['overview', 'Overview', 'space_dashboard'],
+    ['company', 'Brand & company', 'business'],
+    ['documents', 'Documents & hosting', 'folder_open'],
+    ['work', 'Work & milestones', 'flag'],
+    ['team', 'IT team', 'group'],
+  ];
+  const activeWorkspaceView = canEditWorkspace && workspaceTabs.some(([view]) => view === workspaceView)
+    ? workspaceView : 'overview';
   const greeting = getGreetingParts(now);
   const firstName = getFirstName(user);
   const greetingText = firstName ? `${greeting.greeting}, ${firstName}` : greeting.greeting;
@@ -426,26 +446,43 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
           <div className="h-[3px] w-full bg-[var(--portal-accent)]" />
           <div className="bg-gradient-to-br from-[var(--portal-accent-soft)] via-transparent to-transparent p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
+                {managerProject ? (
+                  <div className="space-y-4">
+                    <Link to={{ pathname: overviewPath, search: projectListParams.toString() }} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-[var(--portal-accent)] dark:text-neutral-300">
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+                      Project workspaces
+                    </Link>
+                    <div className="flex items-start gap-3 sm:gap-4">
+                      <ProjectAvatar name={projectName} logo={project.logo} size={48} />
+                      <div className="min-w-0">
+                        <h1 className="break-words text-2xl font-bold tracking-tight text-slate-950 dark:text-neutral-100 sm:text-3xl">{projectName}</h1>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {(project.code || project.projectCode) && (
+                            <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">{project.code || project.projectCode}</span>
+                          )}
+                          <StatusBadge tone={statusToTone(project.status)} label={project.status || 'Not set'} />
+                        </div>
+                        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 dark:text-neutral-400">{projectDescription}</p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (<>
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--portal-accent)]">
                   {portalLabel} · {titleOverride || 'Project Overview'}
                 </p>
                 <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-slate-950 dark:text-neutral-100 sm:text-3xl">
-                  {greetingText}
+                  {selectedProject ? projectName : managerOverview ? 'Projects' : greetingText}
                 </h1>
                 <p className="mt-1.5 max-w-2xl text-sm leading-6 text-slate-600 dark:text-neutral-400">
-                  {greeting.message}
+                  {selectedProject ? projectDescription : managerOverview ? 'Track delivery and manage IT workspaces for your projects.' : greeting.message}
                 </p>
+                </>)}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {selectedId && (
-                  <Button variant="secondary" size="sm" onClick={() => selectProject('')} icon={<span className="material-symbols-outlined text-[16px]">arrow_back</span>}>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedId && !managerProject && (
+                  <Button variant="secondary" size="sm" onClick={clearProject} icon={<span className="material-symbols-outlined text-[16px]">arrow_back</span>}>
                     Back to Projects
-                  </Button>
-                )}
-                {resolvedPortalKey === 'manager' && (
-                  <Button variant="accent" size="sm" onClick={() => navigate('/manager/projects')}>
-                    Manage IT workspaces
                   </Button>
                 )}
                 <ThemeToggleButton />
@@ -455,14 +492,16 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
         </header>
 
         {error && (
-          <ErrorState title="Could not load project overview" description={error} />
+          <ErrorState title="Could not load projects" description={error} onRetry={() => setProjectListRevision((revision) => revision + 1)} />
         )}
 
         {/* ── Project grid ────────────────────────────────────────────── */}
-        <section>
+        {managerOverview && !projectSlug && !legacyId && <ItWorkspaceManager onWorkspaceChanged={refreshWorkspace} />}
+
+        {!managerProject && <section>
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-base font-semibold text-slate-950 dark:text-neutral-100">Project workspaces</h2>
-            {projects.length > 6 && (
+            <h2 className="text-base font-semibold text-slate-950 dark:text-neutral-100">{managerOverview ? 'Your projects' : 'Project workspaces'}</h2>
+            {projects.length > (managerOverview ? 1 : 6) && (
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative w-full max-w-xs">
                   <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400">search</span>
@@ -485,6 +524,15 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                     </button>
                   )}
                 </div>
+                {managerOverview && (
+                  <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort projects"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100">
+                    <option value="recent">Most recent</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="deadline">Due soonest</option>
+                    <option value="progress">Highest progress</option>
+                  </select>
+                )}
                 {statusOptions.length > 1 && (
                   <select
                     value={statusFilter}
@@ -513,13 +561,13 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                 const itemCanonical = findCanonicalProject(item);
                 const name = item?.name || itemCanonical?.name || item?.projectCode || item?.code || 'Project';
                 const active = id === selectedId;
-                const code = itemCanonical?.code || item?.projectCode || item?.code || 'Project';
+                const progress = managerOverview ? item.taskProgress?.progressPercent : null;
+                const code = item?.projectCode || item?.code || itemCanonical?.code || 'Project';
                 return (
-                  <button
+                  <Link
                     key={id || name}
-                    type="button"
-                    onClick={() => selectProject(id)}
-                    aria-pressed={active}
+                    to={{ pathname: getProjectOverviewPath(overviewPath, item, projects), search: projectListParams.toString() }}
+                    aria-current={active ? 'page' : undefined}
                     aria-label={`${name} project overview`}
                     className={`group flex h-full min-h-[132px] flex-col rounded-xl border p-4 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[var(--portal-accent)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--portal-accent)] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-950 ${
                       active
@@ -536,6 +584,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                         {code}
                       </span>
                     </div>
+                    {progress != null && <p className="mt-3 text-xs font-medium text-slate-600 dark:text-neutral-400">{progress}% complete</p>}
                     <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                       <StatusBadge tone={statusToTone(item.status)} label={item.status || 'in-progress'} />
                       <span className={`inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--portal-accent)] transition ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
@@ -543,26 +592,26 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                         <span className="material-symbols-outlined text-[14px]" aria-hidden="true">{active ? 'check_circle' : 'arrow_forward'}</span>
                       </span>
                     </div>
-                  </button>
+                  </Link>
                 );
               })}
             </div>
           ) : (
             <EmptyState
               icon="folder_off"
-              title={projects.length ? 'No projects match your search or filter' : isItWorkspaceOverview ? 'No IT project workspaces available' : 'No projects are available for this overview'}
-              description={projects.length ? 'Try a different search term or status.' : isItWorkspaceOverview ? 'Workspaces appear here when you have access to them.' : 'Project cards will appear here once project data is available.'}
+              title={projects.length ? 'No projects match your search or filter' : isItWorkspaceOverview ? 'No projects available' : 'No projects are available for this overview'}
+              description={projects.length ? 'Try a different search term or status.' : isItWorkspaceOverview ? 'Projects appear here when you have access to them.' : 'Project cards will appear here once project data is available.'}
             />
           )}
-        </section>
+        </section>}
 
         {/* ── Selected project detail ─────────────────────────────────── */}
-        {selectedId && detailError === 'not_found' && (
+        {((selectedId && detailError === 'not_found') || (projectSlug && !loading && !error && !slugProject)) && (
           <div className={`${cardClass} flex flex-col items-center py-10 text-center`}>
             <span className="material-symbols-outlined text-[32px] text-slate-300 dark:text-neutral-700">search_off</span>
             <h3 className="mt-3 text-base font-semibold text-slate-900 dark:text-neutral-100">{isItWorkspaceOverview ? 'IT workspace unavailable' : 'Project not found'}</h3>
             <p className="mt-1 max-w-sm text-sm text-slate-500 dark:text-neutral-400">{isItWorkspaceOverview ? 'Choose an IT workspace from the available projects.' : 'The requested project does not exist or you may not have access.'}</p>
-            <Button variant="secondary" size="sm" className="mt-4" onClick={() => selectProject('')}>Back to Projects</Button>
+            <Button variant="secondary" size="sm" className="mt-4" onClick={clearProject}>Back to Projects</Button>
           </div>
         )}
 
@@ -574,7 +623,36 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
           />
         )}
 
-        {selectedProject && !detailError && (
+        {canEditWorkspace && !detailError && (
+          <nav aria-label="Project sections" className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-neutral-800 dark:bg-neutral-900">
+            {workspaceTabs.map(([view, label, icon]) => {
+              const query = new URLSearchParams(overviewQuery);
+              if (view === 'overview') query.delete('view'); else query.set('view', view);
+              const active = view === activeWorkspaceView;
+              return (
+                <Link key={view} to={{ pathname: path, search: query.toString() }} aria-current={active ? 'page' : undefined}
+                  className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium sm:flex-none ${active ? 'bg-[var(--portal-accent-soft)] text-[var(--portal-accent)]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white'}`}>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{icon}</span>
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
+        {canEditWorkspace && !detailError && (
+          <div hidden={activeWorkspaceView === 'overview' || activeWorkspaceView === 'team'}>
+            <ItWorkspaceDetails key={selectedId} token={token} projectId={selectedId} projectName={projectName}
+              view={activeWorkspaceView} initialStatus={project.status} sectionClass={cardClass} onMilestonesChanged={() => setDetailRetryToken((value) => value + 1)}
+            />
+          </div>
+        )}
+
+        {canEditWorkspace && !detailError && activeWorkspaceView === 'team' && (
+          <ItWorkspaceManager key={selectedId} projectId={selectedId} onWorkspaceChanged={refreshWorkspace} />
+        )}
+
+        {selectedProject && !detailError && activeWorkspaceView === 'overview' && (
           <>
             {/* Metrics */}
             {detailLoading ? (
@@ -582,7 +660,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                 {[1, 2, 3, 4].map((item) => <MetricCardSkeleton key={item} />)}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-[repeat(auto-fit_minmax(170px,1fr))]" aria-label="Project metrics">
+              <div className={`grid grid-cols-2 gap-3 ${managerProject ? 'sm:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4 2xl:grid-cols-[repeat(auto-fit_minmax(170px,1fr))]'}`} aria-label="Project metrics">
                 {metrics.map((metric) => (
                   <div key={metric.label} className={`${cardClass} flex min-w-0 flex-col transition-shadow hover:shadow-sm`}>
                     <div className="flex items-start gap-2.5">
@@ -599,8 +677,8 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                     <p className="mt-3 truncate text-2xl font-bold tabular-nums text-slate-950 dark:text-neutral-100" title={String(displayValue(metric.value))}>
                       {displayValue(metric.value)}
                     </p>
-                    <div className="mt-auto min-h-[24px] pt-1">
-                      {metricLinks[metric.label] && (
+                    {metricLinks[metric.label] && (
+                      <div className="mt-auto pt-2">
                         <button
                           type="button"
                           onClick={() => navigate(metricLinks[metric.label])}
@@ -609,8 +687,8 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
                         >
                           View all →
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -625,18 +703,22 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
             ) : (
               <div className="grid gap-4 xl:grid-cols-12">
                 <div className={`${cardClass} xl:col-span-5`}>
-                  <div className="flex items-center gap-3">
-                    <ProjectAvatar name={projectName} logo={project?.logo} size={40} />
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-neutral-500">Project Context</p>
-                      <h3 className="truncate text-base font-bold text-slate-950 dark:text-neutral-100" title={projectName}>{projectName}</h3>
+                  {managerProject ? (
+                    <h2 className="text-base font-semibold text-slate-950 dark:text-neutral-100">Project details</h2>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <ProjectAvatar name={projectName} logo={project?.logo} size={40} />
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-neutral-500">Project Context</p>
+                        <h3 className="truncate text-base font-bold text-slate-950 dark:text-neutral-100" title={projectName}>{projectName}</h3>
+                      </div>
                     </div>
-                  </div>
-                  <p className="mt-3 line-clamp-3 text-xs leading-5 text-slate-500 dark:text-neutral-400">{projectDescription}</p>
+                  )}
+                  {!managerProject && <p className="mt-3 line-clamp-3 text-xs leading-5 text-slate-500 dark:text-neutral-400">{projectDescription}</p>}
                   <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
                     <ContextField label="Status"><StatusBadge tone={statusToTone(project.status)} label={project.status || 'Not set'} /></ContextField>
                     <ContextField label="Priority">{project.priority ? <StatusBadge tone={priorityToTone(project.priority)} label={project.priority} dot={false} /> : 'Not set'}</ContextField>
-                    <ContextField label="Progress">{Number.isFinite(Number(project.progress)) ? `${Number(project.progress)}%` : 'Not set'}</ContextField>
+                    {!managerProject && <ContextField label="Progress">{Number.isFinite(Number(project.progress)) ? `${Number(project.progress)}%` : 'Not set'}</ContextField>}
                     <ContextField label="Start Date">{formatDate(project.startDate)}</ContextField>
                     <ContextField label="Deadline">{formatDate(project.endDate)}</ContextField>
                     <ContextField label="Budget Est.">{project.budget?.estimated ? `INR ${Number(project.budget.estimated).toLocaleString('en-IN')}` : 'Not set'}</ContextField>
@@ -663,7 +745,7 @@ const ProjectOverviewPage = ({ portalKey = 'manager', portalName, titleOverride 
 
             {/* Remaining recent sections */}
             {!detailLoading && restSections.length > 0 && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className={managerProject ? 'space-y-4' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'}>
                 {restSections.map((section) => (
                   <RecordSection key={section.title} section={section} viewAllLink={sectionLinks[section.title]} navigate={navigate} />
                 ))}

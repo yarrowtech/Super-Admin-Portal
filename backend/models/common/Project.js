@@ -89,6 +89,16 @@ const projectSchema = new mongoose.Schema(
       owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       members: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
       description: String,
+      profile: {
+        brandName: String,
+        companyName: String,
+        companyDetails: String,
+        githubUrl: String,
+        hostedUrl: String,
+        hostingDetails: String,
+        workStatus: String,
+        workNotes: String,
+      },
       archivedAt: Date,
     },
     technologies: [{

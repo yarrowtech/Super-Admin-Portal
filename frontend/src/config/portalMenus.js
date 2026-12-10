@@ -39,8 +39,7 @@ export const portalMenuConfig = {
   ],
   manager: [
     { label: 'Dashboard',    icon: 'dashboard',    path: '/manager/dashboard',    description: 'Operations overview' },
-    { label: 'Project Overview', icon: 'folder_copy', path: '/manager/project-overview', description: 'Read-only project plan visibility' },
-    { label: 'Projects',     icon: 'folder_open', path: '/manager/projects',     description: 'Assigned project delivery' },
+    { label: 'Projects', icon: 'folder_open', path: '/manager/projects', description: 'Project delivery and IT workspace management' },
     { label: 'Tasks',        icon: 'task_alt',     path: '/manager/tasks',        description: 'Task operations' },
     { label: 'Work Reviews', icon: 'fact_check',  path: '/manager/work-reviews', description: 'Review submitted work' },
     { label: 'Team',         icon: 'group',        path: '/manager/team',         description: 'Team management' },
@@ -140,6 +139,7 @@ export const portalMenuConfig = {
   // bill (Invoices) → collect/pay (Payments) → spend (Expenses) →
   // control (Budgets, Accounting, Approval Rules) → personal workspace.
   finance: [
+    { section: 'Overview', label: 'Project Overview', icon: 'folder_copy', path: '/finance/dashboard/projects', description: 'Project-level financial activity' },
     { section: 'Overview', label: 'Dashboard', icon: 'dashboard', path: '/finance/dashboard', description: 'Financial control center' },
     { section: 'Overview', label: 'Control Tower', icon: 'inventory', path: '/finance/dashboard/control-tower', description: 'Budget, payment, dispute and compliance status at a glance' },
     { section: 'Overview', label: 'Reports',   icon: 'bar_chart', path: '/finance/dashboard/reports', description: 'Financial reports' },

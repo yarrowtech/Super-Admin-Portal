@@ -1,3 +1,4 @@
+const { hasGlobalScope } = require('../services/managerScope.service');
 const { projectOverviewScope, managerOverviewTaskScope } = require('../services/projectOverviewAccess.service');
 const express = require('express');
 const mongoose = require('mongoose');
@@ -21,15 +22,17 @@ const Leave = require('../models/hr/Leave');
 const StaffWorkReport = require('../models/hr/StaffWorkReport');
 const EmployeeTask = require('../models/employee/EmployeeTask');
 const EmployeeProject = require('../models/employee/EmployeeProject');
-const { PROJECT_REGISTRY } = require('../utils/projectAccess');
 
 const router = express.Router();
 
 const READ_ONLY_PROJECT_ROLES = [
   ROLES.CEO,
+  ROLES.ADMIN,
+  ROLES.SUPER_ADMIN,
   ROLES.IT_MANAGER,
   ROLES.IT_ADMIN,
   ROLES.IT_EMPLOYEE,
+  'employee',
   ROLES.IT_HR,
   ROLES.LAW_HEAD,
   ROLES.LAW_EMPLOYEE,
@@ -104,6 +107,7 @@ const ROLE_PORTAL = {
   [ROLES.IT_MANAGER]: 'manager',
   [ROLES.IT_ADMIN]: 'it',
   [ROLES.IT_EMPLOYEE]: 'it',
+  employee: 'employee',
   [ROLES.IT_HR]: 'hr',
   [ROLES.HR]: 'hr',
   [ROLES.FINANCE_MANAGER]: 'finance',
@@ -118,21 +122,12 @@ const PORTAL_ROLES = {
   law: new Set([ROLES.LAW_HEAD, ROLES.LAW_EMPLOYEE, ROLES.CEO]),
   it: new Set([ROLES.IT_MANAGER, ROLES.IT_ADMIN, ROLES.IT_EMPLOYEE, ROLES.IT_HR, ROLES.CEO]),
   hr: new Set([ROLES.HR, ROLES.IT_HR, ROLES.CEO]),
-  manager: new Set([ROLES.IT_MANAGER, ROLES.CEO]),
-  employee: new Set([ROLES.IT_EMPLOYEE, ROLES.IT_MANAGER, ROLES.CEO]),
+  manager: new Set([ROLES.IT_MANAGER, ROLES.CEO, ROLES.ADMIN, ROLES.SUPER_ADMIN]),
+  employee: new Set(['employee', ROLES.IT_EMPLOYEE, ROLES.IT_MANAGER, ROLES.CEO]),
   finance: new Set([ROLES.FINANCE_MANAGER, ROLES.FINANCE_EMPLOYEE, ROLES.CEO]),
   ceo: new Set([ROLES.CEO]),
   sales: new Set([ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES, ROLES.MEDIA_MARKETING, ROLES.CEO]),
 };
-
-const allowedProjectRegexes = PROJECT_REGISTRY.flatMap((project) => [
-  project.code,
-  project.name,
-  ...(Array.isArray(project.aliases) ? project.aliases : []),
-])
-  .map((value) => String(value || '').trim())
-  .filter(Boolean)
-  .map((value) => new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'));
 
 const objectId = (value) => (mongoose.Types.ObjectId.isValid(String(value || '')) ? new mongoose.Types.ObjectId(String(value)) : null);
 const toNumber = (value) => Number(value) || 0;
@@ -145,17 +140,13 @@ const resolvePortal = (req) => {
   const role = String(req.user?.role || '').toLowerCase();
   const fallback = ROLE_PORTAL[role] || 'manager';
   if (!requested || !PORTAL_META[requested]) return fallback;
+  if ([ROLES.ADMIN, ROLES.SUPER_ADMIN, 'superadmin'].includes(role)) return requested;
   if (!PORTAL_ROLES[requested]?.has(role)) return fallback;
   return requested;
 };
 
-const projectFilter = (query = {}, portal = null) => {
-  const filter = ['manager', 'it'].includes(portal) ? { 'itWorkspace.archivedAt': null } : {
-    $or: [
-      { name: { $in: allowedProjectRegexes } },
-      { projectCode: { $in: allowedProjectRegexes } },
-    ],
-  };
+const projectFilter = (query = {}) => {
+  const filter = { archivedAt: null };
   if (query.status) filter.status = query.status;
   if (query.search) {
     const q = new RegExp(String(query.search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -164,21 +155,27 @@ const projectFilter = (query = {}, portal = null) => {
   return filter;
 };
 
+const managesItWorkspace = (project, user, portal) => portal === 'manager' && user.role !== ROLES.CEO && !project.itWorkspace?.archivedAt && Boolean(project.itWorkspace?.owner) && (
+  String(project.itWorkspace.owner) === String(user._id) || hasGlobalScope(user)
+);
+
 const listProjects = async (query = {}, user = {}, portal = null) => {
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 200, 1), 200);
   const skip = (page - 1) * limit;
-  const filter = { $and: [projectFilter(query, portal), await projectOverviewScope(user, portal)] };
+  const filter = { $and: [projectFilter(query), await projectOverviewScope(user, portal)] };
   const [items, total] = await Promise.all([
     Project.find(filter)
       .sort({ updatedAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
-      .select('name description projectCode logo status priority progress startDate endDate deadline budget projectManager teamMembers milestones technologies notes updatedAt')
+      .select(`name description projectCode logo status priority progress startDate endDate deadline budget projectManager teamMembers milestones technologies notes updatedAt${portal === 'manager' ? ' itWorkspace.owner itWorkspace.archivedAt' : ''}`)
       .lean(),
     Project.countDocuments(filter),
   ]);
-  const pageItems = items;
+  const pageItems = portal === 'manager' ? items.map(({ itWorkspace, ...item }) => ({
+    ...item, managesItWorkspace: managesItWorkspace({ itWorkspace }, user, portal),
+  })) : items;
 
   // Server-side task progress rollup (Phase 2B) — one aggregation for the
   // whole page instead of an N+1 query per project. Non-breaking: the
@@ -390,19 +387,25 @@ const getHrOverview = async (projectId) => {
   };
 };
 
-const getManagerOverview = async (project, projectId, taskScope) => {
-  const teamSize = Array.isArray(project.teamMembers) ? project.teamMembers.length : 0;
+const getManagerOverview = async (project, projectId, taskScope, workspaceMembers) => {
+  const teamSize = workspaceMembers?.length ?? project.teamMembers?.length ?? 0;
   const milestones = Array.isArray(project.milestones) ? project.milestones : [];
   const completed = milestones.filter((item) => item.status === 'completed').length;
   const projectTasks = taskScope ? { project: projectId, ...taskScope } : { $or: [{ project: projectId }, { projectId }] };
-  const tasks = await Task.find(projectTasks).sort({ updatedAt: -1 }).limit(8).select('title status priority dueDate updatedAt').lean();
+  const [tasks, openTasks, completedTasks] = await Promise.all([
+    Task.find(projectTasks).sort({ updatedAt: -1 }).limit(8).select('title status priority dueDate updatedAt').lean(),
+    Task.countDocuments({ ...projectTasks, status: { $in: ['pending', 'in-progress', 'review'] } }),
+    taskScope ? Task.countDocuments({ ...projectTasks, status: 'completed' }) : 0,
+  ]);
+  const taskCount = openTasks + completedTasks;
+  const progress = taskScope && taskCount ? pct(completedTasks, taskCount) : toNumber(project.progress);
   return {
     metrics: [
-      { label: 'Progress', value: `${toNumber(project.progress)}%`, icon: 'trending_up' },
+      { label: 'Progress', value: `${progress}%`, icon: 'trending_up' },
       { label: 'Team Members', value: teamSize, icon: 'group' },
       { label: 'Milestones', value: milestones.length, icon: 'flag' },
       { label: 'Completed Milestones', value: completed, icon: 'task_alt' },
-      { label: 'Open Tasks', value: tasks.filter((task) => !['done', 'completed', 'closed'].includes(String(task.status).toLowerCase())).length, icon: 'pending_actions' },
+      { label: 'Open Tasks', value: openTasks, icon: 'pending_actions' },
     ],
     sections: [
       { title: 'Milestones', type: 'milestones', rows: milestones.slice(0, 8) },
@@ -497,7 +500,7 @@ const getPortalOverview = async (portal, project, req) => {
   if (portal === 'hr') return getHrOverview(projectId);
   if (portal === 'employee') return getEmployeeOverview(req, projectId);
   const taskScope = portal === 'manager' ? await managerOverviewTaskScope(req.user) : null;
-  return getManagerOverview(project, projectId, taskScope);
+  return getManagerOverview(project, projectId, taskScope, portal === 'manager' && !project.itWorkspace?.archivedAt ? project.itWorkspace?.members : undefined);
 };
 
 router.use(authenticate);
@@ -522,7 +525,7 @@ router.get('/projects/:projectId/overview', async (req, res) => {
     const q = new RegExp(`^${rawId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     const identity = id ? { _id: id } : { $or: [{ projectCode: q }, { name: q }] };
     const project = await Project.findOne({
-      $and: [identity, projectFilter({}, portal), await projectOverviewScope(req.user, portal)],
+      $and: [identity, projectFilter(), await projectOverviewScope(req.user, portal)],
     }).lean();
     const resolvedProject = project;
     if (!resolvedProject) return res.status(404).json({ success: false, error: 'Project not found' });
@@ -538,6 +541,7 @@ router.get('/projects/:projectId/overview', async (req, res) => {
         portal,
         meta: PORTAL_META[portal],
         project: baseProjectSummary(resolvedProject),
+        managesItWorkspace: managesItWorkspace(project, req.user, portal),
         ...overview,
       },
     });

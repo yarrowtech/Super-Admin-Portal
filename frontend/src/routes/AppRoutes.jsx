@@ -145,7 +145,6 @@ import {
   EmployeeChatPage,
   ManagerDashboardPage,
   ManagerTeamPage,
-  ManagerProjectsPage,
   ManagerTasksPage,
   ManagerWorkReviewsPage,
   ManagerLeavePage,
@@ -227,6 +226,11 @@ const routeActivityMeta = (pathname) => {
     route: pathname,
   };
 };
+
+function LegacyManagerProjectRoute() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: pathname.replace(/^\/manager\/project-overview/i, '/manager/projects'), search, hash }} />;
+}
 
 const PortalRoute = ({ portal, children }) => {
   const { user, token, loading } = useAuth();
@@ -379,7 +383,7 @@ export default function AppRoutes() {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<HRDashboardPage />} />
-          <Route path="project-overview" element={<ProjectOverviewPage portalKey="hr" portalName="HR Portal" />} />
+          <Route path="project-overview/:projectSlug?" element={<ProjectOverviewPage portalKey="hr" portalName="HR Portal" />} />
           <Route path="attendance" element={<AttendancePage />} />
           <Route path="leave" element={<LeavePage />} />
           <Route path="recruitment" element={<RecruitmentPage />} />
@@ -405,7 +409,7 @@ export default function AppRoutes() {
           }
         >
           <Route index element={<ITOverviewPage />} />
-          <Route path="project-overview" element={<ProjectOverviewPage portalKey="it" portalName="IT Portal" />} />
+          <Route path="project-overview/:projectSlug?" element={<ProjectOverviewPage portalKey="it" portalName="IT Portal" />} />
           <Route path="products" element={<ITProductsPage />} />
           <Route path="products/:projectId" element={<ITProductWorkspacePage />} />
           <Route path="tickets" element={<ITTicketsPage />} />
@@ -439,7 +443,7 @@ export default function AppRoutes() {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<ManagerDashboardPage />} />
-          <Route path="projects" element={<ManagerProjectsPage />} />
+          <Route path="projects/:projectSlug?" element={<ProjectOverviewPage portalKey="manager" portalName="Manager Portal" titleOverride="Projects" />} />
           <Route path="team" element={<ManagerTeamPage />} />
           <Route path="tasks" element={<ManagerTasksPage />} />
           <Route path="work-reviews" element={<ManagerWorkReviewsPage />} />
@@ -447,7 +451,7 @@ export default function AppRoutes() {
           <Route path="leave" element={<ManagerLeavePage />} />
           <Route path="settings" element={<ManagerSettingsPage />} />
           <Route path="support" element={<ManagerSupportPage />} />
-          <Route path="project-overview" element={<ProjectOverviewPage portalKey="manager" portalName="Manager Portal" titleOverride="Project Overview" />} />
+          <Route path="project-overview/:projectSlug?" element={<LegacyManagerProjectRoute />} />
         </Route>
         <Route
           path="/employee"
@@ -461,7 +465,7 @@ export default function AppRoutes() {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<EmployeeDashboardPage />} />
-          <Route path="project-overview" element={<ProjectOverviewPage portalKey="employee" portalName="Employee Portal" />} />
+          <Route path="project-overview/:projectSlug?" element={<ProjectOverviewPage portalKey="employee" portalName="Employee Portal" />} />
           <Route path="projects" element={<EmployeeProjectsPage />} />
           <Route path="tasks" element={<EmployeeTasksPage />} />
           <Route path="attendance" element={<EmployeeAttendancePage />} />
@@ -493,8 +497,8 @@ export default function AppRoutes() {
           <Route path="messages" element={<LawMessagesPage />} />
           <Route path="compliance/policy-api" element={<LawHeadOnly><EfnbmmsPolicyPage /></LawHeadOnly>} />
           <Route path="efnbmms-policy" element={<LawHeadOnly><EfnbmmsPolicyPage /></LawHeadOnly>} />
-          <Route path="project-overview" element={<ProjectOverviewPage portalKey="law" portalName="Law Portal" />} />
-          <Route path="overview/projects" element={<ProjectOverviewPage portalKey="law" portalName="Law Portal" />} />
+          <Route path="project-overview/:projectSlug?" element={<ProjectOverviewPage portalKey="law" portalName="Law Portal" />} />
+          <Route path="overview/projects/:projectSlug?" element={<ProjectOverviewPage portalKey="law" portalName="Law Portal" />} />
           <Route path="assigned-work" element={<LawAssignedWorkPage />} />
           <Route path="document-work" element={<LawHeadOnly><LawDocumentWorkPage /></LawHeadOnly>} />
           <Route path="tasks" element={<TaskWorkspacePage portal="law" icon="task" title="Law Tasks" description="The law head assigns and manages legal work items; team members update their own progress." manageRoles={['law_head', 'admin', 'super_admin', 'superadmin']} />} />
@@ -530,6 +534,7 @@ export default function AppRoutes() {
         >
           <Route index element={<FinanceOverviewPage />} />
           <Route path="project-overview" element={<FinanceDepartmentProfilesPage />} />
+          <Route path="projects/:projectSlug?" element={<ProjectOverviewPage portalKey="finance" portalName="Finance Portal" />} />
           <Route path="invoices" element={<FinanceInvoicesPage />} />
           <Route path="invoices/:invoiceId" element={<FinanceInvoiceDetailPage />} />
           <Route path="payments" element={<FinancePaymentsPage />} />
@@ -726,7 +731,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/project-overview"
+          path="/media/sales/project-overview/:projectSlug?"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -1132,6 +1137,16 @@ export default function AppRoutes() {
         </Route>
 
         <Route
+          path="/ceo/project-overview/:projectSlug?"
+          element={
+            <PortalRoute portal={PORTALS.CEO}>
+              <PrivateRoute roles={allow('ceo')}>
+                <CEOPortalLayout key="projectOverview" initialView="projectOverview" />
+              </PrivateRoute>
+            </PortalRoute>
+          }
+        />
+        <Route
           path="/ceo/dashboard"
           element={
             <PortalRoute portal={PORTALS.CEO}>
@@ -1253,4 +1268,3 @@ export default function AppRoutes() {
     </Router>
   );
 }
-

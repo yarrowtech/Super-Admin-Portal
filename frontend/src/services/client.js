@@ -333,7 +333,7 @@ export const apiClient = {
     return parsed;
   },
   // Authenticated file download (CSV/PDF); surfaces the server's JSON error message on failure.
-  async download(path, token, filename) {
+  async getBlob(path, token) {
     const headers = getDefaultHeaders(token);
     delete headers['Content-Type'];
     const res = await fetch(`${API_BASE_URL}${path}`, { headers, credentials: 'include', cache: 'no-store' });
@@ -342,7 +342,10 @@ export const apiClient = {
       try { message = (await res.json())?.error || message; } catch { /* non-JSON error body */ }
       throw new Error(message);
     }
-    const url = URL.createObjectURL(await res.blob());
+    return res.blob();
+  },
+  async download(path, token, filename) {
+    const url = URL.createObjectURL(await apiClient.getBlob(path, token));
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;

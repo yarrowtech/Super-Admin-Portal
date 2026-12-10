@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { getAccessibleProjects, getUserProjectAssignments } = require('../utils/projectAccess');
+const { getAccessibleProjects, getUserProjectAssignments, isAssignmentActive } = require('../utils/projectAccess');
 const Task = require('../models/common/Task');
 const { resolveManagerScope, hasGlobalScope } = require('./managerScope.service');
 const { ROLE_HIERARCHY } = require('../config/roles');
@@ -18,8 +18,7 @@ const managerTeamTaskFilter = (managerId, employeeIds) => ({
 
 const managerOverviewTaskScope = async (user) => {
   if (hasGlobalScope(user)) return {};
-  const { managerId, employeeIds } = await resolveManagerScope(user);
-  return managerTeamTaskFilter(managerId, employeeIds);
+  return (await resolveManagerScope(user)).tasks;
 };
 
 // A global project can have IT work even when its project owner is in another
@@ -40,7 +39,8 @@ const projectOverviewScope = async (user = {}, portal = null) => {
     ] };
   }
 
-  if (['admin', 'super_admin', 'ceo'].includes(user.role)) return {};
+  if (hasGlobalScope(user)) return {};
+  const assignments = getUserProjectAssignments(user);
 
   // No explicit per-project assignment records at all (the common case for
   // department heads like Law/IT/HR/Finance, who aren't individually
@@ -54,7 +54,7 @@ const projectOverviewScope = async (user = {}, portal = null) => {
   // contributor with no assignments previously fell through here and could list
   // every project in the company; they now fall through to the identity clauses
   // below, which match the projects they manage or are a team member of.
-  if (getUserProjectAssignments(user).length === 0 && hasOversight(user)) return {};
+  if (assignments.length === 0 && hasOversight(user)) return {};
 
   const id = user._id || user.id;
   const clauses = mongoose.isObjectIdOrHexString(id)
@@ -62,6 +62,14 @@ const projectOverviewScope = async (user = {}, portal = null) => {
   if (['it', 'hr'].includes(portal) && mongoose.isObjectIdOrHexString(id)) {
     clauses.push({ 'itWorkspace.members': id, 'itWorkspace.archivedAt': null });
   }
+  const activeAssignments = assignments.filter(isAssignmentActive);
+  const assignedIds = activeAssignments.map(({ projectId }) => projectId).filter((id) => mongoose.isObjectIdOrHexString(id));
+  const assignedCodes = activeAssignments
+    .filter(({ projectId }) => !mongoose.isObjectIdOrHexString(projectId))
+    .map(({ projectCode }) => projectCode?.toUpperCase()).filter(Boolean);
+  if (assignedIds.length) clauses.push({ _id: { $in: assignedIds } });
+  if (assignedCodes.length) clauses.push({ projectCode: { $in: assignedCodes } });
+
   const accessible = getAccessibleProjects(user).filter((project) => project.accessGranted);
   const names = accessible.flatMap((project) => [project.name, project.code, ...(project.aliases || [])]);
   if (names.length) clauses.push({ name: { $in: names } }, { projectCode: { $in: names } });

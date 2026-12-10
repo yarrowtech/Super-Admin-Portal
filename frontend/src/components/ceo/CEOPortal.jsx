@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import CEOSidebar from './CEOSidebar';
 import { useSidebar } from '../../context/SidebarContext';
 const CEODashboard = lazy(() => import('./CEODashboard'));
@@ -38,8 +39,11 @@ const ceoMobileItems = [
 // explicit URL is a stronger signal than where the user happened to be last time.
 const CEOPortal = ({ initialView = null }) => {
   const { collapsed } = useSidebar();
+  const navigate = useNavigate();
+  const { pathname, state } = useLocation();
   const [currentView, setCurrentView] = useState(() => {
     if (ceoMobileItems.some(({ key }) => key === initialView)) return initialView;
+    if (ceoMobileItems.some(({ key }) => key === state?.view)) return state.view;
     try {
       const savedView = localStorage.getItem('ceo-portal-current-view');
       return ceoMobileItems.some(({ key }) => key === savedView) ? savedView : 'dashboard';
@@ -56,12 +60,21 @@ const CEOPortal = ({ initialView = null }) => {
     }
   }, [currentView]);
 
+  const changeView = (view) => {
+    if (view === 'projectOverview') {
+      navigate('/ceo/project-overview');
+    } else if (pathname.startsWith('/ceo/project-overview')) {
+      navigate('/ceo/dashboard', { state: { view } });
+    }
+    setCurrentView(view);
+  };
+
   const renderContent = () => {
     switch (currentView) {
       case 'dashboard':
-        return <CEODashboard onNavigate={setCurrentView} />;
+        return <CEODashboard onNavigate={changeView} />;
       case 'projectOverview':
-        return <ProjectOverviewPage portalKey="ceo" portalName="CEO Portal" />;
+        return <ProjectOverviewPage portalKey="ceo" portalName="CEO Portal" basePath="/ceo/project-overview" />;
       case 'revenueAnalytics':
         return <CEORevenueAnalytics />;
       case 'reports':
@@ -83,7 +96,7 @@ const CEOPortal = ({ initialView = null }) => {
       case 'notifications':
         return <CEONotifications />;
       default:
-        return <CEODashboard onNavigate={setCurrentView} />;
+        return <CEODashboard onNavigate={changeView} />;
     }
   };
 
@@ -98,10 +111,10 @@ const CEOPortal = ({ initialView = null }) => {
             items={ceoMobileItems.map((item) => ({
               ...item,
               active: currentView === item.key,
-              onClick: () => setCurrentView(item.key),
+              onClick: () => changeView(item.key),
             }))}
           />
-          <CEOSidebar currentView={currentView} onViewChange={setCurrentView} />
+          <CEOSidebar currentView={currentView} onViewChange={changeView} />
           <div className={`portal-content flex-1 overflow-x-hidden pt-16 transition-[margin] duration-300 ease-out-expo md:pt-0 ${collapsed ? 'md:ml-16' : 'md:ml-64'}`}>
             <Suspense fallback={<div className="m-4 h-72 animate-pulse rounded-xl bg-neutral-200 dark:bg-neutral-800" />}>
               {renderContent()}

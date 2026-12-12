@@ -17,7 +17,7 @@ const run = async () => {
     role: ROLES.MEDIA_SALES,
     firstName: 'Sales',
     lastName: 'User',
-    department: 'Media Sales',
+    department: 'Sales',
     isActive: true,
     accountStatus: 'active',
     emailVerified: true,

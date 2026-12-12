@@ -1,6 +1,6 @@
 // Canonical backend-role-code → display-label mapping, shared by every sidebar's role badge
 // and the admin User Directory. Keeping one map avoids the same role rendering as
-// "MEDIA_MARKETING" in one place, "media marketing" in another, and "Media Marketing" in a third.
+// "MEDIA_MARKETING" in one place, "media marketing" in another, and "Marketing" in a third.
 export const ROLE_LABELS = {
   admin: 'Super Admin',
   ceo: 'CEO',
@@ -11,9 +11,9 @@ export const ROLE_LABELS = {
   it_hr: 'IT HR',
   finance_manager: 'Finance Manager',
   finance_employee: 'Finance Employee',
-  media_head: 'Media Head',
-  media_sales: 'Media Sales',
-  media_marketing: 'Media Marketing',
+  media_head: 'Sales Head',
+  media_sales: 'Sales Employee',
+  media_marketing: 'Marketing',
   law_head: 'Law Head',
   law_employee: 'Law Employee',
   freelancer: 'Freelancer',

@@ -4,7 +4,7 @@ import EmployeeProfilePage from '../shared/EmployeeProfilePage';
 
 const SalesProfilePage = () => (
   <SalesPortalLayout activeId="profile" bare>
-    <EmployeeProfilePage portalLabel="Media Sales" />
+    <EmployeeProfilePage portalLabel="Sales Employee" />
   </SalesPortalLayout>
 );
 

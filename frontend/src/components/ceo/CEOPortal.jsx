@@ -25,7 +25,7 @@ const ceoMobileItems = [
   { key: 'productInsights', label: 'Product Insights', icon: 'insights' },
   { key: 'employees', label: 'Employee Analytics', icon: 'groups' },
   { key: 'departmentStats', label: 'Department Insights', icon: 'monitoring' },
-  { key: 'mediaAnalysis', label: 'Media Analysis', icon: 'analytics' },
+  { key: 'mediaAnalysis', label: 'Marketing Production Analysis', icon: 'analytics' },
   { key: 'marketingAnalytics', label: 'Marketing Analytics', icon: 'trending_up' },
   { key: 'salesQueryAnalytics', label: 'Sales Query Analytics', icon: 'query_stats' },
   { key: 'reports', label: 'Reports', icon: 'summarize' },

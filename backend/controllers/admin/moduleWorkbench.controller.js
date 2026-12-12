@@ -12,7 +12,8 @@ const DEPARTMENTS = [
   { name: 'System Operator', icon: 'lan', description: 'Control and maintain core operational systems and networks.' },
   { name: 'Research', icon: 'science', description: 'Drive innovation, product development, and market analysis.' },
   { name: 'A/C Sales & Growth', icon: 'trending_up', description: 'Focus on client acquisition, sales strategies, and revenue growth.', route: '/sales/dashboard' },
-  { name: 'Media', icon: 'perm_media', description: 'Create and manage marketing campaigns and brand presence.', route: '/media/dashboard' },
+  { name: 'Sales', icon: 'trending_up', description: 'Monitor sales performance, leads and projects.', route: '/sales/head/dashboard' },
+  { name: 'Marketing', icon: 'campaign', description: 'Create and manage marketing campaigns and brand presence.', route: '/marketing/dashboard' },
   { name: 'Research Operator', icon: 'manage_history', description: 'Facilitate research operations and data management.', route: '/research/dashboard' },
 ];
 

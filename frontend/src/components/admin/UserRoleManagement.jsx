@@ -207,7 +207,7 @@ const UserRoleManagement = ({ api = adminApi } = {}) => {
       email: targetUser.email || '',
       password: '',
       role: targetUser.role || '',
-      department: targetUser.department || '',
+      department: accessCatalog.find((department) => department.roles.some((role) => role.code === targetUser.role))?.name || targetUser.department || '',
       phone: targetUser.phone || '',
       accountStatus: targetUser.accountStatus || (targetUser.isActive ? 'active' : 'inactive'),
       permissions: Array.isArray(targetUser.permissions) ? targetUser.permissions.join(', ') : '',

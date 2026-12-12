@@ -14,11 +14,11 @@ const MediaHeadTeamAnalytics = lazy(() => import('./MediaHeadTeamAnalytics'));
 const MediaHeadDeadlineCenter = lazy(() => import('./MediaHeadDeadlineCenter'));
 const MediaHeadApprovalCenter = lazy(() => import('./MediaHeadApprovalCenter'));
 const MediaHeadActivityFeed = lazy(() => import('./MediaHeadActivityFeed'));
-const MediaHeadTasksPage = lazy(() => import('../../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Media Tasks" description="Assign, track, and close media work items." manageRoles={['media_head', 'admin', 'super_admin', 'superadmin']} /> })));
-const MediaHeadAttendancePage = lazy(() => import('../../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Media" /> })));
-const MediaHeadJobsPage = lazy(() => import('../../shared/DepartmentJobs').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Media" /> })));
-const MediaHeadSettingsPage = lazy(() => import('../../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Media Head" accentColor="#0f766e" /> })));
-const MediaHeadSupportPage = lazy(() => import('../../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Media Head" accentColor="#0f766e" /> })));
+const MediaHeadTasksPage = lazy(() => import('../../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Sales Tasks" description="Assign, track, and close work items." manageRoles={['media_head', 'admin', 'super_admin', 'superadmin']} /> })));
+const MediaHeadAttendancePage = lazy(() => import('../../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Sales" /> })));
+const MediaHeadJobsPage = lazy(() => import('../../shared/DepartmentJobs').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Sales" /> })));
+const MediaHeadSettingsPage = lazy(() => import('../../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Sales Head" accentColor="#0f766e" /> })));
+const MediaHeadSupportPage = lazy(() => import('../../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Sales Head" accentColor="#0f766e" /> })));
 
 // Kept as its own theme constant (not imported from the Marketing portal)
 // so this shell stays fully decoupled from MediaPortal.jsx — same visual
@@ -56,7 +56,7 @@ const MediaHeadPortal = () => {
   const currentView = VALID_VIEWS.has(view) ? view : 'dashboard';
   const setCurrentView = (nextView) => {
     const safeView = VALID_VIEWS.has(nextView) ? nextView : 'dashboard';
-    navigate(`/media/head/${safeView}`);
+    navigate(`/sales/head/${safeView}`);
   };
 
   const renderContent = () => {
@@ -84,9 +84,9 @@ const MediaHeadPortal = () => {
       case 'jobs':
         return <MediaHeadJobsPage />;
       case 'team':
-        return <DepartmentTeamPage dept="media" />;
+        return <DepartmentTeamPage dept="sales" />;
       case 'messages':
-        return <DepartmentMessagesPage dept="media" homePath="/media/head/dashboard" />;
+        return <DepartmentMessagesPage dept="sales" homePath="/sales/head/dashboard" />;
       case 'settings':
         return <MediaHeadSettingsPage />;
       case 'support':
@@ -97,7 +97,7 @@ const MediaHeadPortal = () => {
   };
 
   if (view && !VALID_VIEWS.has(view)) {
-    return <Navigate to="/media/head/dashboard" replace />;
+    return <Navigate to="/sales/head/dashboard" replace />;
   }
 
   return (
@@ -108,7 +108,7 @@ const MediaHeadPortal = () => {
     >
       <div className="flex h-full w-full">
         <MobilePortalNav
-          title="Media Portal"
+          title="Sales Portal"
           subtitle="Department Control"
           icon="workspace_premium"
           items={mediaHeadMobileItems.map((item) => ({

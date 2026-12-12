@@ -243,11 +243,11 @@ const MediaHeadProjectDetail = () => {
     >
       <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <nav className="flex items-center gap-1.5 px-1 text-[12px] font-semibold text-neutral-400 dark:text-neutral-500">
-          <button type="button" onClick={() => navigate('/media/head/dashboard')} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
-            Media Head Portal
+          <button type="button" onClick={() => navigate('/sales/head/dashboard')} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
+            Sales Head Portal
           </button>
           <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-          <button type="button" onClick={() => navigate('/media/head/projects')} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
+          <button type="button" onClick={() => navigate('/sales/head/projects')} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
             Projects
           </button>
           {project ? (
@@ -276,7 +276,7 @@ const MediaHeadProjectDetail = () => {
                 <div className="flex min-w-0 items-start gap-3">
                   <button
                     type="button"
-                    onClick={() => navigate('/media/head/projects')}
+                    onClick={() => navigate('/sales/head/projects')}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 shadow-sm transition-all duration-200 hover:border-teal-300 hover:text-teal-700 hover:shadow-md active:scale-95 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
                     title="Back to Projects"
                   >
@@ -307,8 +307,8 @@ const MediaHeadProjectDetail = () => {
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => navigate(`/media/dashboard/projects/${getProjectSlug(project)}`)}
-                    title="Open the full marketing plan — the same command center and weekly execution view Media Marketing users work in"
+                    onClick={() => navigate(`/marketing/dashboard/projects/${getProjectSlug(project)}`)}
+                    title="Open the full marketing plan — the same command center and weekly execution view Marketing users work in"
                   >
                     <span className="material-symbols-outlined text-[18px]">dashboard</span>
                     Marketing Plan
@@ -424,7 +424,7 @@ const MediaHeadProjectDetail = () => {
                     onChange={(e) => setSelectedMemberId(e.target.value)}
                     className="h-9 min-w-50 flex-1 rounded-lg border border-neutral-300 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-(--portal-accent) dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                   >
-                    <option value="">Select a Media Marketing user…</option>
+                    <option value="">Select a Marketing user…</option>
                     {availableUsers.map((u) => (
                       <option key={u.id} value={u.id}>{u.name}{u.email ? ` (${u.email})` : ''}</option>
                     ))}

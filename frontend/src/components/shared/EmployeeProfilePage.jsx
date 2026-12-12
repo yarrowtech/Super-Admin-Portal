@@ -146,7 +146,7 @@ const DocUploadCard = ({ label, icon, accept, currentUrl, currentName, uploading
   );
 };
 
-// portalLabel — display name used in the header's title role fallback (e.g. "Media Marketing")
+// portalLabel — display name used in the header's title role fallback (e.g. "Marketing")
 const EmployeeProfilePage = ({ portalLabel = 'Team Member' }) => {
   const { token, user: authUser } = useAuth();
   const [profile, setProfile] = useState(null);

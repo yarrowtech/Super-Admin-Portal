@@ -17,8 +17,8 @@ export const SALES_NAV = [
   { id: 'submission', label: 'Submission', icon: 'fact_check', description: 'Your submitted queries' },
   { id: 'tasks', label: 'Tasks', icon: 'task', description: 'Your assigned tasks' },
   { id: 'attendance', label: 'Attendance', icon: 'calendar_month', description: 'Your attendance history' },
-  { id: 'team', label: 'Team', icon: 'group', description: 'Media department directory' },
-  { id: 'messages', label: 'Messages', icon: 'forum', description: 'Media team messages' },
+  { id: 'team', label: 'Team', icon: 'group', description: 'Sales department directory' },
+  { id: 'messages', label: 'Messages', icon: 'forum', description: 'Sales team messages' },
   { id: 'profile', label: 'Profile', icon: 'person', description: 'Your profile' },
 ];
 
@@ -31,7 +31,7 @@ const SalesPortalLayout = ({ activeId, children, bare = false }) => {
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
 
-  const handleSelect = (id) => navigate(`/media/sales/${id}`);
+  const handleSelect = (id) => navigate(`/sales/${id}`);
 
   const mobileItems = [...SALES_NAV, ...SALES_FOOTER].map((item) => ({
     key: item.id,
@@ -48,12 +48,12 @@ const SalesPortalLayout = ({ activeId, children, bare = false }) => {
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(15,118,110,0.12),transparent_26%),radial-gradient(circle_at_top_right,rgba(212,138,22,0.08),transparent_24%),radial-gradient(circle_at_bottom_left,rgba(15,23,42,0.05),transparent_26%)]" />
       <MobilePortalNav
-        title="Media Portal"
+        title="Sales Portal"
         icon="point_of_sale"
         items={mobileItems}
       />
       <SectionSidebar
-        title="Media Portal"
+        title="Sales Portal"
         icon="point_of_sale"
         items={SALES_NAV}
         activeId={activeId}

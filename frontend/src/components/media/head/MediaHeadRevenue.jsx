@@ -61,9 +61,9 @@ const MediaHeadRevenue = () => {
                 <div>
                   <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Deal value and revenue are not tracked yet</p>
                   <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                    Media Sales currently records leads only — there is no deal/opportunity value field in the schema, so pipeline
+                    Sales currently records leads only — there is no deal/opportunity value field in the schema, so pipeline
                     value, won deals, and revenue cannot be shown honestly. This will populate once a Deal/Opportunity data model
-                    is added to Media Sales.
+                    is added to Sales.
                   </p>
                 </div>
               </div>

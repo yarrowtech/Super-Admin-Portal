@@ -208,10 +208,8 @@ const routeActivityMeta = (pathname) => {
   let portal = parts[0];
   let modulePart = parts[1] || 'dashboard';
   if (portal === 'it' && parts[1] === 'dashboard') modulePart = parts[2] || 'overview';
-  if (portal === 'media' && parts[1] === 'sales') {
-    portal = 'media';
-    modulePart = parts[2] || 'sales';
-  }
+  if (portal === 'sales' && parts[1] === 'head') modulePart = parts[2] || 'dashboard';
+  if (portal === 'marketing' && parts[1] === 'dashboard') modulePart = parts[2] || 'dashboard';
   if (portal === 'admin' && parts[1] === 'super-admin') portal = 'super-admin';
 
   const module = titleCase(modulePart || portal || 'Dashboard');
@@ -226,6 +224,16 @@ const routeActivityMeta = (pathname) => {
     route: pathname,
   };
 };
+
+function LegacyMediaRoute() {
+  const { pathname, search, hash } = useLocation();
+  const nextPath = pathname
+    .replace(/^\/media\/sales(?=\/|$)/i, '/sales')
+    .replace(/^\/media\/head(?=\/|$)/i, '/sales/head')
+    .replace(/^\/media\/dashboard(?=\/|$)/i, '/marketing/dashboard')
+    .replace(/^\/media\/?$/i, '/marketing/dashboard');
+  return <Navigate replace to={{ pathname: nextPath === pathname ? '/marketing/dashboard' : nextPath, search, hash }} />;
+}
 
 function LegacyManagerProjectRoute() {
   const { pathname, search, hash } = useLocation();
@@ -562,7 +570,7 @@ export default function AppRoutes() {
         </Route>
 
         <Route
-          path="/media/dashboard"
+          path="/marketing/dashboard"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media')}>
@@ -572,7 +580,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/dashboard/projects/:projectSlug"
+          path="/marketing/dashboard/projects/:projectSlug"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media')}>
@@ -582,7 +590,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/dashboard/:section"
+          path="/marketing/dashboard/:section"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media')}>
@@ -592,7 +600,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/head/projects/:projectId"
+          path="/sales/head/projects/:projectId"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_head')}>
@@ -602,7 +610,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/head/:view?"
+          path="/sales/head/:view?"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_head')}>
@@ -611,27 +619,12 @@ export default function AppRoutes() {
             </PortalRoute>
           }
         />
-        <Route
-          path="/media"
-          element={
-            <PortalRoute portal={PORTALS.MEDIA}>
-              <PrivateRoute roles={allow('media')}>
-                <Navigate to="/media/dashboard" replace />
-              </PrivateRoute>
-            </PortalRoute>
-          }
-        />
+        <Route path="/media/*" element={<LegacyMediaRoute />} />
+        <Route path="/marketing" element={<Navigate to="/marketing/dashboard" replace />} />
+        <Route path="/sales" element={<Navigate to="/sales/dashboard" replace />} />
 
         <Route
           path="/sales/dashboard"
-          element={
-            <PrivateRoute roles={allow('media_sales')}>
-              <Navigate to="/media/sales/dashboard" replace />
-            </PrivateRoute>
-          }
-        />
-        <Route
-          path="/media/sales/dashboard"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -641,7 +634,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/query"
+          path="/sales/query"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -651,7 +644,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/submission"
+          path="/sales/submission"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -661,7 +654,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/tasks"
+          path="/sales/tasks"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -671,7 +664,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/team"
+          path="/sales/team"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -681,7 +674,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/messages"
+          path="/sales/messages"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -691,7 +684,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/attendance"
+          path="/sales/attendance"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -701,7 +694,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/profile"
+          path="/sales/profile"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -711,7 +704,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/settings"
+          path="/sales/settings"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -721,7 +714,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/support"
+          path="/sales/support"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>
@@ -731,7 +724,7 @@ export default function AppRoutes() {
           }
         />
         <Route
-          path="/media/sales/project-overview/:projectSlug?"
+          path="/sales/project-overview/:projectSlug?"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
               <PrivateRoute roles={allow('media_sales')}>

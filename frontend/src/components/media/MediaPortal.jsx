@@ -13,11 +13,11 @@ import { DepartmentTeamPage, DepartmentMessagesPage } from '../shared/Department
 import { mediaModulesApi } from '../../services/departmentModules';
 
 const DigitalLibrary = lazy(() => import('./DigitalLibrary'));
-const MediaTasksPage = lazy(() => import('../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Media Tasks" description="The media head assigns and manages work items; team members update their own progress." manageRoles={['media_head', 'admin', 'super_admin', 'superadmin']} /> })));
+const MediaTasksPage = lazy(() => import('../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Marketing Tasks" description="The Sales Head assigns and manages work items; team members update their own progress." manageRoles={['media_head', 'admin', 'super_admin', 'superadmin']} /> })));
 const MediaAttendancePage = lazy(() => import('../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Media" /> })));
 
-const MediaSettingsPage = lazy(() => import('../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Media Marketing" accentColor="#0f766e" /> })));
-const MediaSupportPage = lazy(() => import('../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Media Marketing" accentColor="#0f766e" /> })));
+const MediaSettingsPage = lazy(() => import('../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Marketing" accentColor="#0f766e" /> })));
+const MediaSupportPage = lazy(() => import('../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Marketing" accentColor="#0f766e" /> })));
 
 const DEPT_ONLY_SECTIONS = new Set(['team', 'messages']);
 const PROJECT_STORAGE_KEY = 'activeProjectId';
@@ -37,7 +37,7 @@ const MEDIA_THEME = {
   '--portal-accent-strong': '#134e4a',
 };
 
-// Section is now driven entirely by the URL path (/media/dashboard/:section)
+// Section is now driven entirely by the URL path (/marketing/dashboard/:section)
 // instead of a ?section= query param + localStorage restore. The URL is the
 // single source of truth, so there's no read/write race to guard against.
 const MediaPortal = () => {
@@ -118,7 +118,7 @@ const MediaPortal = () => {
 
   const handleSectionChange = (sectionId) => {
     const nextSection = isValidSection(sectionId) ? String(sectionId).trim() : 'dashboard';
-    const pathname = nextSection === 'dashboard' ? '/media/dashboard' : `/media/dashboard/${nextSection}`;
+    const pathname = nextSection === 'dashboard' ? '/marketing/dashboard' : `/marketing/dashboard/${nextSection}`;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('projectId');
     const search = nextParams.toString();
@@ -146,14 +146,14 @@ const MediaPortal = () => {
     if (project) next.set('project', project);
     next.set('category', category);
     if (subcategory) next.set('subcategory', subcategory);
-    return <Navigate replace to={`/media/dashboard/assets?${next}`} />;
+    return <Navigate replace to={`/marketing/dashboard/assets?${next}`} />;
   }
 
   if (sectionParam && !isValidSection(sectionParam)) {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('projectId');
     const search = nextParams.toString();
-    return <Navigate replace to={{ pathname: '/media/dashboard', search: search ? `?${search}` : '' }} />;
+    return <Navigate replace to={{ pathname: '/marketing/dashboard', search: search ? `?${search}` : '' }} />;
   }
 
   return (
@@ -163,7 +163,7 @@ const MediaPortal = () => {
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(15,118,110,0.12),transparent_26%),radial-gradient(circle_at_top_right,rgba(212,138,22,0.1),transparent_24%),radial-gradient(circle_at_bottom_left,rgba(15,23,42,0.05),transparent_26%)]" />
       <MobilePortalNav
-        title="Media Portal"
+        title="Marketing Portal"
         subtitle="Creative operations command center"
         icon="campaign"
         items={mobileItems}
@@ -185,7 +185,7 @@ const MediaPortal = () => {
         ) : activeSection === 'assets' ? (
           <Suspense fallback={<div className="m-4 h-72 animate-pulse rounded-xl bg-neutral-200" />}><DigitalLibrary onProjectChange={handleProjectChange} /></Suspense>
         ) : activeSection === 'profile' ? (
-          <EmployeeProfilePage portalLabel="Media Marketing" />
+          <EmployeeProfilePage portalLabel="Marketing" />
         ) : activeSection === 'tasks' ? (
           <Suspense fallback={<div className="m-4 h-72 animate-pulse rounded-xl bg-neutral-200 dark:bg-neutral-800" />}>
             <MediaTasksPage />
@@ -197,7 +197,7 @@ const MediaPortal = () => {
         ) : activeSection === 'team' ? (
           <DepartmentTeamPage dept="media" />
         ) : activeSection === 'messages' ? (
-          <DepartmentMessagesPage dept="media" homePath="/media/dashboard" />
+          <DepartmentMessagesPage dept="media" homePath="/marketing/dashboard" />
         ) : activeSection === 'settings' ? (
           <Suspense fallback={<div className="m-4 h-72 animate-pulse rounded-xl bg-neutral-200 dark:bg-neutral-800" />}>
             <MediaSettingsPage />

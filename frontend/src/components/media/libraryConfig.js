@@ -30,6 +30,6 @@ export const mediaLibraryDestination = (id, params, fallbackProject = '') => {
   if (type === 'workspace') next.set('workspace', key);
   else if (key === 'projects') next.set('view', 'projects');
   else if (key !== 'overview') next.set('category', key);
-  return `/media/dashboard/assets${next.size ? `?${next}` : ''}`;
+  return `/marketing/dashboard/assets${next.size ? `?${next}` : ''}`;
 };
 export const LEGACY_LIBRARY_SECTIONS = { brand: ['brand'], content: ['content'], design: ['creative', 'Design Files'], video: ['creative', 'Videos'], social: ['social'] };

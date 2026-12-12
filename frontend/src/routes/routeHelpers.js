@@ -44,30 +44,30 @@ const preferredRoleRoute = (user) => {
     finance: '/finance/dashboard',
     finance_manager: '/finance/dashboard',
     finance_employee: '/finance/dashboard',
-    media: '/media/dashboard',
-    media_marketing: '/media/dashboard',
-    marketing_head: '/media/dashboard',
-    media_manager: '/media/dashboard',
-    content_writer: '/media/dashboard',
-    graphic_designer: '/media/dashboard',
-    video_editor: '/media/dashboard',
-    seo_specialist: '/media/dashboard',
-    social_media_manager: '/media/dashboard',
-    ads_manager: '/media/dashboard',
-    project_manager: '/media/dashboard',
-    department_head: '/media/dashboard',
-    client_viewer: '/media/dashboard',
+    media: '/marketing/dashboard',
+    media_marketing: '/marketing/dashboard',
+    marketing_head: '/marketing/dashboard',
+    media_manager: '/marketing/dashboard',
+    content_writer: '/marketing/dashboard',
+    graphic_designer: '/marketing/dashboard',
+    video_editor: '/marketing/dashboard',
+    seo_specialist: '/marketing/dashboard',
+    social_media_manager: '/marketing/dashboard',
+    ads_manager: '/marketing/dashboard',
+    project_manager: '/marketing/dashboard',
+    department_head: '/marketing/dashboard',
+    client_viewer: '/marketing/dashboard',
     sales: '/sales/dashboard',
   };
 
   if (role === 'media_head') {
-    return '/media/head/dashboard';
+    return '/sales/head/dashboard';
   }
   if (role === 'media_sales') {
-    return '/media/sales/dashboard';
+    return '/sales/dashboard';
   }
   if (MEDIA_PORTAL_ROLES.includes(role)) {
-    return '/media/dashboard';
+    return '/marketing/dashboard';
   }
 
   return roleRoutes[role] || '/hr/dashboard';
@@ -83,7 +83,7 @@ const portalPaths = {
   [PORTALS.EMPLOYEE]: '/employee/dashboard',
   [PORTALS.IT]: '/it/dashboard',
   [PORTALS.LAW]: '/law/dashboard',
-  [PORTALS.MEDIA]: '/media/dashboard',
+  [PORTALS.MEDIA]: '/marketing/dashboard',
   [PORTALS.FINANCE]: '/finance/dashboard',
   [PORTALS.OUTSOURCING]: '/outsourcing/dashboard',
 };

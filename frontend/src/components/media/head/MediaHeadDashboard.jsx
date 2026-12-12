@@ -75,7 +75,7 @@ const MediaHeadDashboard = ({ onNavigate }) => {
       label: 'Project overdue',
       title: p.name,
       meta: `Deadline ${new Date(p.deadline).toLocaleDateString()}`,
-      action: () => navigate(`/media/head/projects/${p._id}`),
+      action: () => navigate(`/sales/head/projects/${p._id}`),
     })),
     pendingApprovals.length > 0 && {
       key: 'pending-approvals',
@@ -98,8 +98,8 @@ const MediaHeadDashboard = ({ onNavigate }) => {
       priority: 'info',
       label: 'New leads this week',
       title: `${sales.newThisWeek} new lead${sales.newThisWeek === 1 ? '' : 's'}`,
-      meta: 'Media Sales',
-      action: () => navigate('/media/sales/dashboard'),
+      meta: 'Sales',
+      action: () => navigate('/sales/dashboard'),
     },
   ].filter(Boolean);
 
@@ -107,8 +107,8 @@ const MediaHeadDashboard = ({ onNavigate }) => {
     <main className="portal-page h-[calc(100vh-4rem)]">
       <div className="portal-page-inner portal-page-inner--media">
         <PortalHeader
-          title="Media Department Overview"
-          subtitle="Monitor performance, projects, sales, marketing, and key actions across the Media Department"
+          title="Sales Overview"
+          subtitle="Monitor performance, projects, sales, marketing, and key actions across Sales and Marketing"
           user={user}
           icon="workspace_premium"
           showThemeToggle
@@ -197,7 +197,7 @@ const MediaHeadDashboard = ({ onNavigate }) => {
                     </div>
                   </div>
                   {item.projectId && (
-                    <Button variant="secondary" size="sm" onClick={() => navigate(`/media/head/projects/${item.projectId}`)} className="shrink-0">
+                    <Button variant="secondary" size="sm" onClick={() => navigate(`/sales/head/projects/${item.projectId}`)} className="shrink-0">
                       View
                     </Button>
                   )}
@@ -212,7 +212,7 @@ const MediaHeadDashboard = ({ onNavigate }) => {
           <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 lg:p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Sales Overview</h2>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/media/sales/dashboard')} icon={<span className="material-symbols-outlined text-lg">arrow_outward</span>}>
+              <Button variant="ghost" size="sm" onClick={() => navigate('/sales/dashboard')} icon={<span className="material-symbols-outlined text-lg">arrow_outward</span>}>
                 View Sales
               </Button>
             </div>
@@ -246,7 +246,7 @@ const MediaHeadDashboard = ({ onNavigate }) => {
           <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 lg:p-5">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Marketing Overview</h2>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/media/head/projects')} icon={<span className="material-symbols-outlined text-lg">arrow_outward</span>}>
+              <Button variant="ghost" size="sm" onClick={() => navigate('/sales/head/projects')} icon={<span className="material-symbols-outlined text-lg">arrow_outward</span>}>
                 View Marketing
               </Button>
             </div>

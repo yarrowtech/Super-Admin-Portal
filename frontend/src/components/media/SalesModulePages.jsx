@@ -24,12 +24,12 @@ export const SalesAttendancePage = () => (
 // Media-only Team directory and Messages (backend restricts both to the Media department's roles).
 export const SalesTeamPage = () => (
   <SalesPortalLayout activeId="team">
-    <DepartmentTeamPage dept="media" />
+    <DepartmentTeamPage dept="sales" />
   </SalesPortalLayout>
 );
 
 export const SalesMessagesPage = () => (
   <SalesPortalLayout activeId="messages" bare>
-    <DepartmentMessagesPage dept="media" homePath="/media/sales/dashboard" />
+    <DepartmentMessagesPage dept="sales" />
   </SalesPortalLayout>
 );

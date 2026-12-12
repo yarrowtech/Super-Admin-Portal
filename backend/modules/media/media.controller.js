@@ -55,7 +55,7 @@ exports.getMediaMarketingUsers = async (req, res) => {
     const data = await mediaService.listMediaMarketingUsers();
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Marketing users', 'Media Marketing users error');
+    handleError(res, err, 'Unable to load Marketing users', 'Marketing users error');
   }
 };
 
@@ -94,11 +94,11 @@ exports.getMediaHeadDashboard = async (req, res) => {
     const data = await mediaService.getMediaHeadDashboard(req.query || {});
     getMediaRequestLogger(req, { action: 'getMediaHeadDashboard' }).debug(
       { query: req.query || {} },
-      'Media Head dashboard loaded'
+      'Sales Head dashboard loaded'
     );
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head dashboard', 'Media Head dashboard error');
+    handleError(res, err, 'Unable to load Sales Head dashboard', 'Sales Head dashboard error');
   }
 };
 
@@ -107,11 +107,11 @@ exports.getMediaHeadProjects = async (req, res) => {
     const data = await mediaService.listMediaHeadProjects(req.query || {});
     getMediaRequestLogger(req, { action: 'getMediaHeadProjects' }).debug(
       { query: req.query || {} },
-      'Media Head projects listed'
+      'Sales Head projects listed'
     );
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head projects', 'Media Head projects error');
+    handleError(res, err, 'Unable to load Sales Head projects', 'Sales Head projects error');
   }
 };
 
@@ -120,7 +120,7 @@ exports.getMediaHeadSalesSummary = async (req, res) => {
     const data = await mediaService.getSalesSummary(req.query || {});
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head sales summary', 'Media Head sales summary error');
+    handleError(res, err, 'Unable to load Sales Head sales summary', 'Sales Head sales summary error');
   }
 };
 
@@ -129,7 +129,7 @@ exports.getMediaHeadMarketingSummary = async (req, res) => {
     const data = await mediaService.getMarketingSummary(req.query || {});
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head marketing summary', 'Media Head marketing summary error');
+    handleError(res, err, 'Unable to load Sales Head marketing summary', 'Sales Head marketing summary error');
   }
 };
 
@@ -138,7 +138,7 @@ exports.getMediaHeadRevenue = async (req, res) => {
     const data = await mediaService.getRevenueSummary(req.query || {});
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head revenue summary', 'Media Head revenue error');
+    handleError(res, err, 'Unable to load Sales Head revenue summary', 'Sales Head revenue error');
   }
 };
 
@@ -147,7 +147,7 @@ exports.getMediaHeadAttention = async (req, res) => {
     const data = await mediaService.getNeedsAttention(req.query || {});
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head attention items', 'Media Head attention error');
+    handleError(res, err, 'Unable to load Sales Head attention items', 'Sales Head attention error');
   }
 };
 
@@ -156,7 +156,7 @@ exports.getMediaHeadTeam = async (req, res) => {
     const data = await mediaService.getTeamOverview();
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head team overview', 'Media Head team error');
+    handleError(res, err, 'Unable to load Sales Head team overview', 'Sales Head team error');
   }
 };
 
@@ -165,7 +165,7 @@ exports.getMediaHeadDeadlines = async (req, res) => {
     const data = await mediaService.getDeadlineCenter();
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head deadline center', 'Media Head deadlines error');
+    handleError(res, err, 'Unable to load Sales Head deadline center', 'Sales Head deadlines error');
   }
 };
 
@@ -174,7 +174,7 @@ exports.getMediaHeadProjectDetail = async (req, res) => {
     const data = await mediaService.getProjectDetailForHead(req.params.id);
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Unable to load Media Head project detail', 'Media Head project detail error');
+    handleError(res, err, 'Unable to load Sales Head project detail', 'Sales Head project detail error');
   }
 };
 
@@ -530,7 +530,7 @@ exports.getMarketingUserWork = async (req, res) => {
     const data = await mediaService.getMarketingUserWork();
     res.status(200).json({ success: true, data });
   } catch (err) {
-    handleError(res, err, 'Failed to load Media Marketing user work analytics', 'Media module getMarketingUserWork error');
+    handleError(res, err, 'Failed to load Marketing user work analytics', 'Media module getMarketingUserWork error');
   }
 };
 
@@ -538,5 +538,5 @@ exports.getHeadAssets = async (req, res) => {
   try {
     const { getHeadAssets } = require('./headAssets.service');
     res.json({ success: true, data: await getHeadAssets(req.query || {}) });
-  } catch (err) { handleError(res, err, 'Failed to load asset management', 'Media Head assets error'); }
+  } catch (err) { handleError(res, err, 'Failed to load asset management', 'Sales Head assets error'); }
 };

@@ -109,8 +109,8 @@ const CEOMediaAnalysis = () => {
     <main className="portal-page">
       <div className="portal-page-inner">
         <PortalHeader
-          title="Media Analysis"
-          subtitle="Executive analytics from Media Portal production data"
+          title="Marketing Production Analysis"
+          subtitle="Executive analytics from Marketing Portal production data"
           icon="analytics"
           showSearch={false}
           showNotifications
@@ -138,7 +138,7 @@ const CEOMediaAnalysis = () => {
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-black uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Media Projects</h2>
-                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Same project scope used by the Media Portal.</p>
+                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Same project scope used by the Marketing Portal.</p>
                 </div>
                 <span className="rounded-full bg-[var(--portal-accent)]/10 px-3 py-1 text-xs font-bold text-[var(--portal-accent)]">
                   {projects.length} projects
@@ -225,7 +225,7 @@ const CEOMediaAnalysis = () => {
 
             <section className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
               <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-black uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Recent Media Portal Records</h2>
+                <h2 className="text-sm font-black uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Recent Marketing Portal Records</h2>
                 <span className="text-xs font-semibold text-neutral-500">{recentRecords.length} latest</span>
               </div>
               <div className="overflow-x-auto">
@@ -255,7 +255,7 @@ const CEOMediaAnalysis = () => {
                     ))}
                     {!recentRecords.length ? (
                       <tr>
-                        <td className="px-3 py-8 text-center text-neutral-500" colSpan={5}>No media records available yet.</td>
+                        <td className="px-3 py-8 text-center text-neutral-500" colSpan={5}>No marketing records available yet.</td>
                       </tr>
                     ) : null}
                   </tbody>

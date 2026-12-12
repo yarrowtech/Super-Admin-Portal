@@ -391,7 +391,7 @@ const MediaHeadApprovalCenter = () => {
                 <h2 id="reject-approval-title" className="text-lg font-bold text-neutral-900 dark:text-white">
                   {rejectingBulk ? `Reject ${rejectingBulk.length} requests?` : `Reject ${getApprovalTitle(rejectingWorkflow)}?`}
                 </h2>
-                <p className="mt-1 text-sm text-neutral-500">Explain what Media Marketing must correct before resubmitting.</p>
+                <p className="mt-1 text-sm text-neutral-500">Explain what Marketing must correct before resubmitting.</p>
               </div>
             </div>
             <label className="mt-5 block text-sm font-semibold text-neutral-700 dark:text-neutral-200" htmlFor="rejection-reason">Rejection reason</label>

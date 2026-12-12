@@ -236,6 +236,16 @@ exports.getDashboard = async (req, res) => {
   }
 };
 
+const SALES_MARKETING_ROLES = {
+  sales: ['media_head', 'media_sales'],
+  marketing: ['media_marketing'],
+};
+
+const alignSalesMarketingDepartment = (user) => {
+  const department = getDepartmentForRole(user.role);
+  return department === 'Sales' || department === 'Marketing' ? { ...user, department } : user;
+};
+
 /**
  * @route   GET /api/dept/admin/users
  * @desc    Get all users (with pagination and filtering)
@@ -256,7 +266,10 @@ exports.getAllUsers = async (req, res) => {
     }
     if (isActive !== undefined) query.isActive = isActive === 'true';
     if (accountStatus) query.accountStatus = accountStatus;
-    if (department) {
+    const alignedRoles = Object.entries(SALES_MARKETING_ROLES).find(([name]) => name === String(department || '').trim().toLowerCase())?.[1];
+    if (alignedRoles) {
+      query.$and = [...(query.$and || []), { role: { $in: alignedRoles } }];
+    } else if (department) {
       const departmentPattern = String(department).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.department = { $regex: `^${departmentPattern}$`, $options: 'i' };
     }
@@ -288,7 +301,7 @@ exports.getAllUsers = async (req, res) => {
     res.status(200).json({
       success: true,
       data: {
-        users,
+        users: users.map((user) => alignSalesMarketingDepartment(user.toJSON())),
         totalPages: Math.ceil(count / safeLimit),
         currentPage: safePage,
         pageSize: safeLimit,
@@ -322,7 +335,7 @@ exports.getUserById = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: user.toSafeObject()
+      data: alignSalesMarketingDepartment(user.toSafeObject())
     });
   } catch (error) {
     logger.error({ err: error }, 'Get user by ID error');
@@ -528,8 +541,7 @@ exports.updateUser = async (req, res) => {
     if (firstName) user.firstName = firstName.trim();
     if (lastName) user.lastName = lastName.trim();
     if (phone !== undefined) user.phone = String(phone ?? '').trim();
-    if (role) user.department = getDepartmentForRole(role, department || user.department);
-    else if (department) user.department = department.trim();
+    if (role || department) user.department = getDepartmentForRole(nextRole, nextDepartment);
     if (accountStatus !== undefined) {
       if (!USER_ACCOUNT_STATUSES.includes(accountStatus)) {
         return res.status(400).json({

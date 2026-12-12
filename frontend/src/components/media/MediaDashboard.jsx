@@ -331,8 +331,8 @@ const MediaDashboard = ({ selectedProjectId, onSectionChange }) => {
         </SectionCard>
       </div>
 
-      <SectionCard title="Recent Media Activity" icon="history" noBodyPadding empty={!summary.recentItems.length} emptyTitle="No media records available yet">
-        <DataTable columns={activityColumns} rows={summary.recentItems} rowKey={(item) => item?._id || item?.id || item?.title} emptyTitle="No media records available yet" />
+      <SectionCard title="Recent Marketing Activity" icon="history" noBodyPadding empty={!summary.recentItems.length} emptyTitle="No marketing records available yet">
+        <DataTable columns={activityColumns} rows={summary.recentItems} rowKey={(item) => item?._id || item?.id || item?.title} emptyTitle="No marketing records available yet" />
       </SectionCard>
     </div>
   );
@@ -341,7 +341,7 @@ const MediaDashboard = ({ selectedProjectId, onSectionChange }) => {
     <main className="portal-page">
       <div className="portal-page-inner portal-page-inner--media">
         <PortalHeader
-          title="Media Command Center"
+          title="Marketing Command Center"
           subtitle="Overview of your creative operations"
           user={user}
           icon="campaign"

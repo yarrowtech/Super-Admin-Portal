@@ -36,7 +36,7 @@ const MediaHeadCampaignPerformance = () => {
       <div className="portal-page-inner">
         <PortalHeader
           title="Campaign Performance"
-          subtitle="Monitoring view — detailed campaign editing stays inside Media Marketing"
+          subtitle="Monitoring view — detailed campaign editing stays inside Marketing"
           icon="ads_click"
           showThemeToggle
         />
@@ -56,7 +56,7 @@ const MediaHeadCampaignPerformance = () => {
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
               <span className="material-symbols-outlined text-4xl text-neutral-300 dark:text-neutral-600">ads_click</span>
               <p className="font-semibold text-neutral-600 dark:text-neutral-300">No campaigns yet</p>
-              <p className="text-sm text-neutral-400">Campaigns created in Media Marketing will appear here.</p>
+              <p className="text-sm text-neutral-400">Campaigns created in Marketing will appear here.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">

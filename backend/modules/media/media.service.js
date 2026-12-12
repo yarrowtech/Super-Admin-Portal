@@ -25,7 +25,7 @@ if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && proce
   });
 }
 
-// Media Marketing submits records directly to the Media Head for one clear
+// Marketing submits records directly to the Sales Head for one clear
 // approve/reject decision. Specialist collaboration happens before submission.
 const DEFAULT_APPROVAL_STEPS = [
   { role: 'media_head' },
@@ -487,7 +487,7 @@ const mapProjectForHead = (project = {}, related = {}, now = new Date()) => {
   const manager = project.projectManager;
 
   // Role-labeled roster so the Head's project list/cards can show who's
-  // Media Marketing on each project, not just a single "owner" name.
+  // Marketing on each project, not just a single "owner" name.
   const team = [];
   const pmLabel = ownerLabel(manager);
   if (pmLabel) team.push({ ...pmLabel, role: 'Project Manager' });
@@ -784,7 +784,7 @@ const ownerLabel = (person) => {
   };
 };
 
-// 'media_marketing' -> 'Media Marketing', used to label who-did-what in
+// 'media_marketing' -> 'Marketing', used to label who-did-what in
 // activity feeds so media_head sees the actor's role, not just their name.
 const formatRole = (role = '') =>
   String(role).split('_').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Unknown role';
@@ -881,14 +881,14 @@ const assignProjectMember = async (projectId, employeeId, role) => {
   const filter = buildAllowedProjectFilter();
   const project = await Project.findOne({ $and: [filter, { _id: projectId }] });
   if (!project) {
-    const err = new Error('Project not found or not accessible from the Media Head portal');
+    const err = new Error('Project not found or not accessible from the Sales Head portal');
     err.statusCode = 404;
     throw err;
   }
 
   const employee = await User.findOne({ _id: employeeId, role: 'media_marketing' }).select('firstName lastName email');
   if (!employee) {
-    const err = new Error('Employee not found or is not a Media Marketing user');
+    const err = new Error('Employee not found or is not a Marketing user');
     err.statusCode = 404;
     throw err;
   }
@@ -912,7 +912,7 @@ const removeProjectMember = async (projectId, employeeId) => {
   const filter = buildAllowedProjectFilter();
   const project = await Project.findOne({ $and: [filter, { _id: projectId }] });
   if (!project) {
-    const err = new Error('Project not found or not accessible from the Media Head portal');
+    const err = new Error('Project not found or not accessible from the Sales Head portal');
     err.statusCode = 404;
     throw err;
   }
@@ -1015,7 +1015,7 @@ const getProjectDetailForHead = async (projectId) => {
     .lean();
 
   if (!project) {
-    const err = new Error('Project not found or not accessible from the Media Head portal');
+    const err = new Error('Project not found or not accessible from the Sales Head portal');
     err.statusCode = 404;
     throw err;
   }
@@ -1670,7 +1670,7 @@ const getMarketingPlanActivity = async (limit = 20) => {
   });
 };
 
-// Per Media Marketing user breakdown of what they've actually produced —
+// Per Marketing user breakdown of what they've actually produced —
 // counts by module (asset/content/brand/design/video/social/...), approval
 // outcomes, marketing-plan edit count, and their most recent items. Powers
 // the Head portal's "Team Analytics" section (work/task-level detail,
@@ -1743,7 +1743,7 @@ const getMarketingUserWork = async () => {
   const planProjects = await Project.find({ _id: { $in: planProjectIds } }).select('name projectCode').lean();
   const planProjectMap = new Map(planProjects.map((p) => [String(p._id), p]));
   // Full per-user plan-edit history (not just a handful of "recent" ones) —
-  // media_head asked to see everything a Media Marketing user has touched,
+  // media_head asked to see everything a Marketing user has touched,
   // not a truncated preview. Bounded at 100/user only as a sanity ceiling.
   const recentPlanEditsMap = new Map();
   recentPlanLogs.forEach((log) => {

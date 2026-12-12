@@ -11,9 +11,9 @@ const ROLE_DEPARTMENT = Object.freeze({
   finance_employee: 'Finance',
   law_head: 'Law',
   law_employee: 'Law',
-  media_head: 'Media',
-  media_sales: 'Media',
-  media_marketing: 'Media',
+  media_head: 'Sales',
+  media_sales: 'Sales',
+  media_marketing: 'Marketing',
   freelancer: 'Outsourcing',
 });
 
@@ -30,6 +30,9 @@ const getRoleDisplayName = (role) => {
   const withoutDepartment = code.startsWith(`${departmentPrefix}_`)
     ? code.slice(departmentPrefix.length + 1)
     : code;
+  if (code === 'media_head') return 'Sales Head';
+  if (code === 'media_sales') return 'Sales Employee';
+  if (code === 'media_marketing') return 'Marketing';
   if (code === 'freelancer') return 'Freelancer';
   if (code === 'admin' || code === 'super_admin') return code === 'super_admin' ? 'Super Admin' : 'Admin';
   if (code === 'ceo') return 'CEO';
@@ -40,7 +43,10 @@ const getRoleDisplayName = (role) => {
 
 const isRoleValidForDepartment = (role, department) => {
   const expected = ROLE_DEPARTMENT[String(role || '').trim().toLowerCase()];
-  return Boolean(expected && normalizeDepartment(expected) === normalizeDepartment(department));
+  const requested = normalizeDepartment(department);
+  if (normalizeDepartment(expected) === requested && expected) return true;
+  if (expected === 'Sales') return requested === 'media' || requested === 'media sales';
+  return expected === 'Marketing' && (requested === 'media' || requested === 'media marketing');
 };
 
 const buildAccessCatalog = (roleCodes) => {

@@ -68,7 +68,7 @@ const MediaHeadSidebar = ({ currentView = 'dashboard', onViewChange }) => {
     >
       <SidebarPortalIdentity
         icon="workspace_premium"
-        title="Media Portal"
+        title="Sales Portal"
         collapsed={collapsed}
         onToggleCollapse={toggle}
       />

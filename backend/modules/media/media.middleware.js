@@ -45,7 +45,7 @@ const canViewMediaHead = (req, res, next) => {
   if (['media_head', 'ceo', 'admin', 'super_admin'].includes(role)) {
     return next();
   }
-  return res.status(403).json({ success: false, error: 'Role cannot access Media Head views' });
+  return res.status(403).json({ success: false, error: 'Role cannot access Sales Head views' });
 };
 
 const canDecideApproval = (req, res, next) => {

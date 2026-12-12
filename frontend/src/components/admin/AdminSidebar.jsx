@@ -37,7 +37,8 @@ const navItems = [
       { label: 'HR', path: '/hr/dashboard' },
       { label: 'IT', path: '/it/dashboard' },
       { label: 'Finance', path: '/finance/dashboard' },
-      { label: 'Media', path: '/media/dashboard' },
+      { label: 'Sales', path: '/sales/head/dashboard' },
+      { label: 'Marketing', path: '/marketing/dashboard' },
       {
         label: 'Outsourcing',
         path: '/admin/outsourcing/dashboard',

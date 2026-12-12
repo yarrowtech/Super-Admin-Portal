@@ -204,7 +204,7 @@ export const portalMenuConfig = {
     { section: 'My Workspace', label: 'Messages',  icon: 'forum',       path: '/finance/dashboard/messages',  description: 'Finance team messages', roles: FINANCE_DEPT_ROLES },
   ],
   media: [
-    { label: 'Dashboard', icon: 'campaign', path: '/media/dashboard', description: 'Media command center' },
+    { label: 'Dashboard', icon: 'campaign', path: '/marketing/dashboard', description: 'Marketing command center' },
   ],
   outsourcing: [
     { label: 'Dashboard', icon: 'dashboard', path: '/outsourcing/dashboard', description: 'Freelancer overview' },

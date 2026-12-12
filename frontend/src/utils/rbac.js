@@ -56,6 +56,7 @@ const isOutsourcingUser = (user) => {
 
 export const canAccessPortal = (user, portal) => {
   if (!user || !portal) return false;
+  if (portal === 'sales' || portal === 'marketing') portal = PORTALS.MEDIA;
   const role = String(user.role || '').toLowerCase();
   // Server-resolved rules include explicit denials. A portal grant never replaces
   // the action/record authorization performed by routes and owning services.
@@ -84,6 +85,8 @@ export const canEnterPortal = (user, portal) => {
     [PORTALS.FINANCE]: FINANCE_PORTAL_ROLES,
     [PORTALS.LAW]: LAW_PORTAL_ROLES,
     [PORTALS.MEDIA]: MEDIA_PORTAL_ROLES,
+    sales: ['media_head', 'media_sales'],
+    marketing: ['media_head', 'media_marketing'],
   };
   if (portal === PORTALS.OUTSOURCING) return isOutsourcingUser(user);
   return (entryRoles[portal] || []).includes(user?.role);

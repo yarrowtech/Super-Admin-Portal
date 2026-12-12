@@ -41,7 +41,7 @@ const MediaHeadTeamAnalytics = () => {
   return (
     <main className="portal-page h-[calc(100vh-4rem)]">
       <div className="portal-page-inner portal-page-inner--media">
-        <PortalHeader title="Team Analytics" subtitle="Detailed breakdown of what each Media Marketing user has produced" icon="analytics" />
+        <PortalHeader title="Team Analytics" subtitle="Detailed breakdown of what each Marketing user has produced" icon="analytics" />
 
         <div className="mb-5 grid grid-cols-1 gap-3 xs:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           <KPICard title="Active Contributors" value={activeContributors} icon="groups" tone="accent" compact />
@@ -57,7 +57,7 @@ const MediaHeadTeamAnalytics = () => {
         ) : users.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white py-16 text-center shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
             <span className="material-symbols-outlined text-4xl text-neutral-300 dark:text-neutral-600">group_off</span>
-            <p className="font-semibold text-neutral-600 dark:text-neutral-300">No Media Marketing users found</p>
+            <p className="font-semibold text-neutral-600 dark:text-neutral-300">No Marketing users found</p>
           </div>
         ) : (
           <div className="space-y-3">

@@ -76,7 +76,7 @@ const MediaHeadProjectList = () => {
         ) : (
           <MediaProjectList
             projects={projectOptions}
-            onSelect={(project) => navigate(`/media/head/projects/${project.value}`)}
+            onSelect={(project) => navigate(`/sales/head/projects/${project.value}`)}
           />
         )}
       </div>

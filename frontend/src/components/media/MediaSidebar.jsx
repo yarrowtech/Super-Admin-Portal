@@ -13,7 +13,7 @@ const MediaSidebar = ({ activeSection, onSelect, sections = [], selectedProjectI
   if (!canAccessPortal(user, PORTALS.MEDIA)) return null;
   const select = id => id.startsWith('library:') || id.startsWith('workspace:')
     ? navigate(mediaLibraryDestination(id, params, selectedProjectId)) : onSelect(id);
-  return <SectionSidebar title="Media Portal" icon="campaign" items={items}
+  return <SectionSidebar title="Marketing Portal" icon="campaign" items={items}
     activeId={mediaNavigationActiveId(activeSection, params)} onSelect={select} highlightOpenGroups={false} />;
 };
 export default MediaSidebar;

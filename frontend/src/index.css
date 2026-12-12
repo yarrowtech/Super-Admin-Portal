@@ -68,7 +68,7 @@ button:disabled { cursor: not-allowed; }
 }
 
 @media (max-width: 767px) {
-  /* Custom Admin/CEO/Media Head shells put the top offset on portal-content.
+  /* Custom Admin/CEO/Sales Head shells put the top offset on portal-content.
      Its unlayered padding must not override the mobile bar clearance. */
   .portal-content.pt-16 { padding-top: 80px; }
   /* Prevent iOS focus zoom while retaining compact desktop fields. */
@@ -340,7 +340,7 @@ button {
     @apply mx-auto w-full max-w-[1680px] p-4 sm:p-5 lg:p-6;
   }
 
-  /* Media Portal-specific content width — narrower than the app-wide default so
+  /* Marketing Portal-specific content width — narrower than the app-wide default so
      Dashboard/Projects/Assets/Brand/Content/Design/Video/Social all share one
      consistent, less sprawling column instead of three different widths. */
   .portal-page-inner--media {

@@ -58,12 +58,12 @@ const departments = [
     description: 'Focus on client acquisition, sales strategies, and revenue growth.',
   },
   {
-    name: 'Media',
+    name: 'Marketing',
     icon: 'perm_media',
     description: 'Centralize branding, promotions, advertising, marketing materials, and communication.',
-    route: '/media/dashboard/projects',
+    route: '/marketing/dashboard/projects',
     badge: 'MEDIA ON & OFFLINE',
-    teams: ['Branding Officer', 'Marketing', 'PR', 'Sales', 'FAQs', 'Graphics'],
+    teams: ['Branding Officer', 'Marketing', 'PR', 'FAQs', 'Graphics'],
   },
   {
     name: 'Research Operator',
@@ -176,7 +176,7 @@ const DepartmentsOverview = () => {
                 ) : null}
               </div>
               <div className="flex items-center text-sm font-medium text-primary">
-                <span>{department.name === 'Media' ? 'Open media portal' : 'Go to module'}</span>
+                <span>{department.name === 'Marketing' ? 'Open Marketing Portal' : 'Go to module'}</span>
                 <span className="material-symbols-outlined ml-1 transition-transform group-hover:translate-x-1">
                   arrow_forward
                 </span>

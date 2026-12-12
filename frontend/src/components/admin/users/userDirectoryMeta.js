@@ -32,13 +32,13 @@ export const departmentGroups = [
     ],
   },
   {
-    key: 'media', label: 'Media', icon: 'photo_camera', badge: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
+    key: 'sales', label: 'Sales', icon: 'point_of_sale', badge: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
     subRoles: [
-      { value: 'media_head', label: 'Media Head' },
-      { value: 'media_sales', label: 'Media Sales' },
-      { value: 'media_marketing', label: 'Media Marketing' },
+      { value: 'media_head', label: 'Sales Head' },
+      { value: 'media_sales', label: 'Sales Employee' },
     ],
   },
+  { key: 'marketing', label: 'Marketing', icon: 'campaign', roles: ['media_marketing'], badge: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400' },
   {
     key: 'law', label: 'Law', icon: 'gavel', badge: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
     subRoles: [
@@ -59,7 +59,7 @@ export const ROLE_ICONS = {
   it_hr: 'badge',
   finance_manager: 'payments',
   finance_employee: 'payments',
-  media_head: 'photo_camera',
+  media_head: 'point_of_sale',
   media_sales: 'trending_up',
   media_marketing: 'campaign',
   law_head: 'gavel',

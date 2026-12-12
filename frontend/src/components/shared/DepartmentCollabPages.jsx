@@ -16,7 +16,8 @@ const DEPARTMENTS = {
   law: { label: 'Law', api: lawApi, homePath: '/law/dashboard' },
   it: { label: 'IT', api: itApi, homePath: '/it/dashboard' },
   finance: { label: 'Finance', api: financeApi, homePath: '/finance/dashboard' },
-  media: { label: 'Media', api: mediaCollabApi, homePath: '/media/dashboard' },
+  media: { label: 'Marketing', api: mediaCollabApi, homePath: '/marketing/dashboard' },
+  sales: { label: 'Sales', api: mediaCollabApi, homePath: '/sales/dashboard' },
 };
 
 const humanize = (value) => String(value || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
@@ -43,7 +44,7 @@ export const DepartmentTeamPage = ({ dept = 'law' }) => {
       <div className="portal-page-inner space-y-5">
         <PortalHeader
           title={`${cfg.label} Team`}
-          subtitle={`Everyone in the ${cfg.label} department`}
+          subtitle={['media', 'sales'].includes(dept) ? 'Sales and Marketing team directory' : `Everyone in the ${cfg.label} department`}
           icon="group"
           user={user}
           onRefresh={refetch}

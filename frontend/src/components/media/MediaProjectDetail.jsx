@@ -788,8 +788,8 @@ const MediaProjectDetail = () => {
   // not into the Marketing user's dashboard shell, which has a different
   // sidebar and previously stranded head users in the wrong portal.
   const isHeadUser = String(user?.role || '').toLowerCase() === 'media_head';
-  const projectsHome = isHeadUser ? '/media/head/projects' : '/media/dashboard/projects';
-  const portalLabel = isHeadUser ? 'Media Head Portal' : 'Media Portal';
+  const projectsHome = isHeadUser ? '/sales/head/projects' : '/marketing/dashboard/projects';
+  const portalLabel = isHeadUser ? 'Sales Portal' : 'Marketing Portal';
 
   const [project, setProject] = useState(null);
   const [notFound, setNotFound] = useState(false);

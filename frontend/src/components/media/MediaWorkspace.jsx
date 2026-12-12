@@ -48,7 +48,7 @@ const MODULE_FOR_SECTION = {
 };
 
 const META = {
-  dashboard: ['Media Command Center', 'Executive overview of media production, approvals, and delivery', 'campaign'],
+  dashboard: ['Marketing Command Center', 'Executive overview of media production, approvals, and delivery', 'campaign'],
   projects: ['Projects', 'All global projects. Open allocated projects to view their media and marketing plan.', 'folder_copy'],
   assets: ['Digital Asset Management', 'Searchable, versioned asset vault', 'perm_media'],
   brand: ['Brand Management', 'Guidelines, templates, and compliance tracking', 'palette'],
@@ -377,7 +377,7 @@ const MediaWorkspace = ({ activeSection, onSectionChange, selectedProjectId, onP
   // (arr()/`|| null` fall back to empty state), same as the old Promise.allSettled.
   useEffect(() => {
     if (projectsQuery.isError) {
-      setError(projectsQuery.error?.message || 'Failed to load Media Portal.');
+      setError(projectsQuery.error?.message || 'Failed to load Marketing Portal.');
     } else if (projectsQuery.isSuccess) {
       setError('');
     }
@@ -963,7 +963,7 @@ const MediaWorkspace = ({ activeSection, onSectionChange, selectedProjectId, onP
 
         {!effectiveProjectId ? (
           <section className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
-            {projectOptions.length ? `Select a project before creating a new ${String(config?.label || 'record').toLowerCase()}.` : 'No projects assigned to this account. Ask Media Head to allocate a project before uploading files.'}
+            {projectOptions.length ? `Select a project before creating a new ${String(config?.label || 'record').toLowerCase()}.` : 'No projects assigned to this account. Ask Sales Head to allocate a project before uploading files.'}
             {!projectOptions.length ? <button type="button" onClick={() => projectsQuery.refetch()} className="ml-3 underline">Refresh projects</button> : null}
           </section>
         ) : null}

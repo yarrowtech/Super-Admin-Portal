@@ -11,15 +11,15 @@ const roles = [
   { value: 'it_hr', label: 'IT HR' },
   { value: 'finance_manager', label: 'Finance Manager' },
   { value: 'finance_employee', label: 'Finance Employee' },
-  { value: 'media_head', label: 'Media Head' },
-  { value: 'media_sales', label: 'Media Sales' },
-  { value: 'media_marketing', label: 'Media Marketing' },
+  { value: 'media_head', label: 'Sales Head' },
+  { value: 'media_sales', label: 'Sales Employee' },
+  { value: 'media_marketing', label: 'Marketing' },
   { value: 'law_head', label: 'Law Head' },
   { value: 'law_employee', label: 'Law Employee' },
   { value: 'freelancer', label: 'Freelancer (Outsourcing)' },
 ];
 
-const departmentSuggestions = ['IT', 'Human Resources', 'Finance', 'Media', 'Law', 'Executive', 'Outsourcing'];
+const departmentSuggestions = ['IT', 'Human Resources', 'Finance', 'Sales', 'Marketing', 'Law', 'Executive', 'Outsourcing'];
 const statusOptions = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },

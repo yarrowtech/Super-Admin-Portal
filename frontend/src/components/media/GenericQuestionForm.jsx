@@ -11,13 +11,13 @@ const SECTIONS = {
 
 const emptyGenericForm = { buyerName: '', businessName: '', phone: '', email: '', location: '', city: '', state: '', notes: '' };
 
-const GenericQuestionForm = ({ token, project, projects = [], category, userId, onSubmitted, onProgress }) => {
-  const draftKey = `salesQueryDraft:generic:${userId || 'anon'}:${project.code}:${category.id}`;
+const GenericQuestionForm = ({ token, project, projects = [], category, userId, onSubmitted, onProgress, sharedForm }) => {
+  const draftKey = sharedForm ? null : `salesQueryDraft:generic:${userId || 'anon'}:${project.code}:${category.id}`;
   const draft = useMemo(() => loadDraft(draftKey), [draftKey]);
 
   const [form, setForm] = useState(() => ({ ...emptyGenericForm, ...(draft?.value?.form || {}) }));
-  const [questions, setQuestions] = useState([]);
-  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const [questions, setQuestions] = useState(() => sharedForm?.questions || []);
+  const [questionsLoading, setQuestionsLoading] = useState(!sharedForm);
   const [answers, setAnswers] = useState(() => draft?.value?.answers || {});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -95,9 +95,11 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
       fd.append('notes', form.notes.trim());
       fd.append('answers', JSON.stringify(questions.map((q) => ({ question: q.question, answer: answers[q._id] }))));
 
-      await departmentApi.createSalesQuery(token, fd);
+      const receipt = sharedForm
+        ? await departmentApi.submitPublicSalesForm(sharedForm.key, fd)
+        : await departmentApi.createSalesQuery(token, fd);
       clearDraft(draftKey);
-      onSubmitted();
+      onSubmitted(receipt);
     } catch (err) {
       setSubmitError(err?.message || 'Failed to submit questionnaire.');
     } finally {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import useSalesRevision from '../../hooks/useSalesRevision';
 import { useAuth } from '../../context/AuthContext';
 import { departmentApi } from '../../services/departments';
 import PortalHeader from '../common/PortalHeader';
@@ -92,6 +93,7 @@ const RecentLeadsPanel = ({ leads }) => (
 
 const MediaSalesPortal = () => {
   const { token, user } = useAuth();
+  const [revision] = useSalesRevision(token);
   const [data, setData] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -100,7 +102,7 @@ const MediaSalesPortal = () => {
     let alive = true;
     if (!token) return undefined;
 
-    setLoading(true);
+    if (!revision) setLoading(true);
     setError('');
     departmentApi
       .getSalesDashboard(token)
@@ -117,7 +119,7 @@ const MediaSalesPortal = () => {
     return () => {
       alive = false;
     };
-  }, [token]);
+  }, [token, revision]);
 
   const leadsByCategory = arr(data.leadsByCategory);
   const leadsByProject = arr(data.leadsByProject);

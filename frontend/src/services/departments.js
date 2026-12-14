@@ -172,9 +172,18 @@ export const departmentApi = {
     apiClient.post(buildUrl(`/api/dept/media/checklists/${encodeURIComponent(checklistType)}/items`, params), { label }, token),
   toggleMediaChecklistItem: (token, checklistType, itemId, params = {}) =>
     apiClient.patch(buildUrl(`/api/dept/media/checklists/${encodeURIComponent(checklistType)}/items/${itemId}/toggle`, params), {}, token),
-  getSalesDashboard: (token) => apiClient.get('/api/dept/sales/dashboard', token),
-  getSalesQueries: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/queries', params), token, { cache: false }),
+  getSalesDashboard: (token) => apiClient.get('/api/dept/sales/dashboard', token, { forceRefresh: true }),
+  getSalesQueries: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/queries', params), token, { forceRefresh: true }),
   createSalesQuery: (token, formData) => apiClient.upload('/api/dept/sales/queries', formData, token),
+  createSalesFormLink: (token, selection) => apiClient.post('/api/dept/sales/forms', selection, token),
+  getPublicSalesForm: (key) => apiClient.get(`/api/dept/sales/forms/${encodeURIComponent(key)}`),
+  submitPublicSalesForm: async (key, data) => {
+    const result = await apiClient.upload(`/api/dept/sales/forms/${encodeURIComponent(key)}`, data);
+    if (!result?.success || !result.data?.submissionRef) {
+      throw new Error('Unable to confirm the submission. Check with the sender before submitting again.');
+    }
+    return result.data;
+  },
   updateSalesQuery: (token, id, body) => apiClient.put(`/api/dept/sales/queries/${id}`, body, token),
   deleteSalesQuery: (token, id) => apiClient.delete(`/api/dept/sales/queries/${id}`, token),
   getSalesQuestions: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/questions', params), token),

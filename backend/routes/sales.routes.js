@@ -4,12 +4,18 @@ const salesController = require('../controllers/department/sales.controller');
 const { authenticate, authorize, authorizePortalAccess } = require('../middlewares/auth.middleware');
 const { uploadJpegImages } = require('../middlewares/upload.middleware');
 const { ROLES } = require('../config/roles');
+const rateLimit = require('express-rate-limit');
+
+router.get('/forms/:key', salesController.resolveForm, salesController.listQuestions);
+router.post('/forms/:key', rateLimit({ windowMs: 60000, limit: 10 }),
+  salesController.resolveForm, uploadJpegImages('images', 8), salesController.createQuery);
 
 router.use(authenticate);
 router.use(authorize(ROLES.MEDIA_SALES, ROLES.ADMIN));
 router.use(authorizePortalAccess('media'));
 
 router.get('/dashboard', salesController.getDashboard);
+router.post('/forms', salesController.createFormLink);
 router.get('/queries', salesController.listQueries);
 router.post('/queries', uploadJpegImages('images', 8), salesController.createQuery);
 router.put('/queries/:id', salesController.updateQuery);

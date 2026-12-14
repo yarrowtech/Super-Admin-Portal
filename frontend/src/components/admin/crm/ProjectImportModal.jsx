@@ -12,6 +12,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { API_BASE_URL } from '../../../config/backend';
 import { useToast } from '../../../context/ToastContext';
+import { useCrmInvalidate } from '../../../hooks/useCrmQueries';
 import Button from '../../common/Button';
 import StatusBadge from '../../common/StatusBadge';
 import Modal from '../../ui/Modal';
@@ -75,6 +76,7 @@ function Tiles({ summary }) {
 
 export default function ProjectImportModal({ open, onClose, project, token, department, onImported }) {
   const toast = useToast();
+  const invalidate = useCrmInvalidate();
   const fileRef = useRef(null);
 
   const [file, setFile]         = useState(null);
@@ -149,6 +151,7 @@ export default function ProjectImportModal({ open, onClose, project, token, depa
       const { data } = await postFile('/import/commit', token, fd);
       setResult(data);
       toast.success(`Imported ${data.created} client${data.created === 1 ? '' : 's'} into ${project.projectName}`);
+      invalidate({ scope: 'import' });
       onImported?.();
     } catch (err) {
       toast.error(err.message);

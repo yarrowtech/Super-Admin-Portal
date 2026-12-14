@@ -197,6 +197,9 @@ router.get('/projects/options', requireCRM, async (req, res) => {
         influencerCount: influencers[String(p._id)] || 0,
         vendorCount: vendors[String(p._id)] || 0,
       })),
+      totals: Object.fromEntries(Object.entries({ clients, influencers, vendors }).map(
+        ([key, counts]) => [key, Object.values(counts).reduce((sum, count) => sum + count, 0)],
+      )),
       unassignedClients: clients.null || 0,
       unassignedInfluencers: influencers.null || 0,
       unassignedVendors: vendors.null || 0,

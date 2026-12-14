@@ -254,6 +254,7 @@ export function useCrmInvalidate() {
 
     // Prefix invalidation: ['crm','clients'] covers every filter/page variant of
     // the list without enumerating them.
+    if (scope === 'records') drop(['crm', 'projects', 'options']);
     if (scope === 'client' || scope === 'all') {
       drop(['crm', 'clients']);
       drop(['crm', 'pipeline']);

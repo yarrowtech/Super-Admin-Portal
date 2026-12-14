@@ -61,6 +61,8 @@ const salesQuerySchema = new mongoose.Schema(
     answers: { type: [answerSchema], default: [] },
     notes: { type: String, trim: true },
     submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    viaPublicForm: { type: Boolean, default: false },
+    submissionRef: { type: String, immutable: true },
   },
   { timestamps: true }
 );

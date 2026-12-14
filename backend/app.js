@@ -311,6 +311,7 @@ io.on("connection", async (socket) => {
     io.emit("user_presence", { userId: uid, online: true });
   }
   require('./services/socketAccess.service').registerSecureSocketEvents(io, socket, onlineUsers, logger);
+  require('./services/socketRegistry').joinSalesReports(socket);
 
   socket.on("disconnect", () => {
     if (socket.data.userId) {

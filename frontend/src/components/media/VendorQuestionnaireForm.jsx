@@ -30,8 +30,8 @@ const emptyVendorForm = {
   brandSection: [], onlineCollaboration: '', notes: '',
 };
 
-const VendorQuestionnaireForm = ({ token, project, projects = [], category, userId, onSubmitted, onProgress }) => {
-  const draftKey = `salesQueryDraft:vendor:${userId || 'anon'}:${project.code}:${category.id}`;
+const VendorQuestionnaireForm = ({ token, project, projects = [], category, userId, onSubmitted, onProgress, sharedForm }) => {
+  const draftKey = sharedForm ? null : `salesQueryDraft:vendor:${userId || 'anon'}:${project.code}:${category.id}`;
   const draft = useMemo(() => loadDraft(draftKey), [draftKey]);
 
   const [form, setForm] = useState(() => {
@@ -44,8 +44,8 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   const [brandNames, setBrandNames] = useState(() => draft?.value?.brandNames?.length ? draft.value.brandNames : ['']);
   const [images, setImages] = useState([]);
   const [previews, setPreviews] = useState([]);
-  const [questions, setQuestions] = useState([]);
-  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const [questions, setQuestions] = useState(() => sharedForm?.questions || []);
+  const [questionsLoading, setQuestionsLoading] = useState(!sharedForm);
   const [answers, setAnswers] = useState(() => draft?.value?.answers || {});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -219,9 +219,11 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
       fd.append('answers', JSON.stringify(questions.map((q) => ({ question: q.question, answer: answers[q._id] }))));
       images.forEach((img) => fd.append('images', img));
 
-      await departmentApi.createSalesQuery(token, fd);
+      const receipt = sharedForm
+        ? await departmentApi.submitPublicSalesForm(sharedForm.key, fd)
+        : await departmentApi.createSalesQuery(token, fd);
       clearDraft(draftKey);
-      onSubmitted();
+      onSubmitted(receipt);
     } catch (err) {
       setSubmitError(err?.message || 'Failed to submit questionnaire.');
     } finally {

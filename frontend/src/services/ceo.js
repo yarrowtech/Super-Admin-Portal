@@ -19,7 +19,7 @@ export const ceoApi = {
       }
     });
     const query = searchParams.toString();
-    return apiClient.get(`/api/dept/ceo/sales-query-analytics${query ? `?${query}` : ''}`, token);
+    return apiClient.get(`/api/dept/ceo/sales-query-analytics${query ? `?${query}` : ''}`, token, { forceRefresh: true });
   },
   getReports: (token, params = {}) => {
     const searchParams = new URLSearchParams();

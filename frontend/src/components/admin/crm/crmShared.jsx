@@ -8,6 +8,7 @@
 import React, { useState, useEffect, useCallback, useRef, useContext } from 'react';
 import { API_BASE_URL } from '../../../config/backend';
 import Select from '../../ui/Select';
+import { useQuery } from '@tanstack/react-query';
 
 // ── Project scope ─────────────────────────────────────────────────────────────
 /**
@@ -34,19 +35,12 @@ export const withProject = (path, projectId) => {
 
 /** Projects available to scope the CRM to, with their record counts. */
 export function useProjectOptions(token) {
-  const [state, setState] = useState({ projects: [], loading: true });
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch('/projects/options', token)
-      .then(({ data, unassignedClients, unassignedInfluencers, unassignedVendors }) => {
-        if (!cancelled) setState({
-          projects: data || [], unassignedClients, unassignedInfluencers, unassignedVendors, loading: false,
-        });
-      })
-      .catch(() => { if (!cancelled) setState({ projects: [], loading: false }); });
-    return () => { cancelled = true; };
-  }, [token]);
-  return state;
+  const { data, isSuccess } = useQuery({
+    queryKey: ['crm', 'projects', 'options'],
+    queryFn: ({ signal }) => apiFetch('/projects/options', token, { signal }),
+    enabled: Boolean(token),
+  });
+  return { ...data, projects: data?.data || [], loading: !isSuccess };
 }
 
 // ── API helper ────────────────────────────────────────────────────────────────

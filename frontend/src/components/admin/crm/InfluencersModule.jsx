@@ -17,6 +17,7 @@ import Input from '../../ui/Input';
 import Select from '../../ui/Select';
 import Pagination from '../../ui/Pagination';
 import { useToast } from '../../../context/ToastContext';
+import { useCrmInvalidate } from '../../../hooks/useCrmQueries';
 import { useAuth } from '../../../context/AuthContext';
 import {
   apiFetch, DEPT_BADGE_TONE, PRIORITY_TONE, PRIORITY_OPTIONS,
@@ -210,6 +211,7 @@ function StatTiles({ stats }) {
  */
 export default function InfluencersModule({ token, department }) {
   const { projectId } = useProjectScope();
+  const invalidate = useCrmInvalidate();
   const toast = useToast();
   const { user } = useAuth();
   const isAdmin = ['admin', 'super_admin', 'superadmin'].includes(user?.role);
@@ -277,6 +279,7 @@ export default function InfluencersModule({ token, department }) {
     try {
       await apiFetch(`/influencers/${row._id}`, token, { method: 'DELETE' });
       toast.success('Influencer archived');
+      invalidate({ scope: 'records' });
       load();
     } catch (err) {
       toast.error(err.message);
@@ -305,7 +308,7 @@ export default function InfluencersModule({ token, department }) {
       <InfluencerFormModal
         open={modalOpen}
         onClose={() => { setModalOpen(false); setEditTarget(null); }}
-        onSaved={load}
+        onSaved={() => { invalidate({ scope: 'records' }); load(); }}
         token={token}
         editData={editTarget}
         statuses={statusOptions}

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import useSalesRevision from '../../hooks/useSalesRevision';
 import { useAuth } from '../../context/AuthContext';
 import { departmentApi } from '../../services/departments';
 import PortalHeader from '../common/PortalHeader';
@@ -244,25 +245,24 @@ const SalesSubmissionsPage = () => {
   const [viewItem, setViewItem] = useState(null);
   const [editItem, setEditItem] = useState(null);
 
-  const loadSubmissions = () => {
-    if (!token) return;
-    setLoading(true);
+  const [revision] = useSalesRevision(token);
+  useEffect(() => {
+    if (!token) return undefined;
+    let alive = true;
     setError('');
     departmentApi
       .getSalesQueries(token, { mine: true, limit: 500 })
       .then((response) => {
+        if (!alive) return;
         const payload = response?.data?.data || response?.data || {};
         const rows = Array.isArray(payload.queries) ? payload.queries : [];
         setSubmissions(rows);
+        setViewItem(item => item && (rows.find(row => row._id === item._id) || null));
       })
-      .catch((err) => setError(err?.message || 'Failed to load your submissions.'))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    loadSubmissions();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+      .catch((err) => { if (alive) setError(err?.message || 'Failed to load your submissions.'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [token, revision]);
 
   const handleSave = async (patch) => {
     if (!editItem) return;

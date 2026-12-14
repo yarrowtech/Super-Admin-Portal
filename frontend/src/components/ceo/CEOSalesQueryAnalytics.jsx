@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
+import useSalesRevision from '../../hooks/useSalesRevision';
 import {
   ResponsiveContainer,
   LineChart,
@@ -48,6 +49,7 @@ const EmptyState = ({ label }) => (
 );
 
 const CEOSalesQueryAnalytics = ({ token, compact = false }) => {
+  const [revision] = useSalesRevision(token);
   const [period, setPeriod] = useState('30d');
   const [projectCode, setProjectCode] = useState('');
   const [buyerCategory, setBuyerCategory] = useState('');
@@ -60,7 +62,7 @@ const CEOSalesQueryAnalytics = ({ token, compact = false }) => {
   useEffect(() => {
     if (!token) return undefined;
     let alive = true;
-    setLoading(true);
+    if (!revision) setLoading(true);
     setError('');
 
     const now = new Date();
@@ -91,7 +93,7 @@ const CEOSalesQueryAnalytics = ({ token, compact = false }) => {
       });
 
     return () => { alive = false; };
-  }, [token, period, projectCode, buyerCategory, location, teamMember]);
+  }, [token, period, projectCode, buyerCategory, location, teamMember, revision]);
 
   const filters = data?.filters || {};
   const summary = data?.summary || {};

@@ -11,6 +11,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE_URL } from '../../../config/backend';
 import { useToast } from '../../../context/ToastContext';
+import { useCrmInvalidate } from '../../../hooks/useCrmQueries';
 import Button from '../../common/Button';
 import StatusBadge from '../../common/StatusBadge';
 import SectionCard from '../../ui/SectionCard';
@@ -106,12 +107,12 @@ export default function ImportModule({ token, department, config = CLIENT_IMPORT
   const toast = useToast();
   const fileInputRef = useRef(null);
   const FIELDS = config.fields;
-  const { projectId: activeProjectId } = useProjectScope();
+  const { projectId: activeProjectId, projects } = useProjectScope();
+  const invalidate = useCrmInvalidate();
 
   const [step, setStep]         = useState(0);
   const [file, setFile]         = useState(null);
   const [dragOver, setDragOver] = useState(false);
-  const [projects, setProjects] = useState([]);
   const [projectId, setProjectId] = useState(activeProjectId === 'all' || activeProjectId === 'unassigned' ? '' : activeProjectId);
   const [importDept, setImportDept] = useState(department === 'all' ? config.defaultDepartment : department);
   const [mode, setMode]         = useState('skip');
@@ -127,17 +128,13 @@ export default function ImportModule({ token, department, config = CLIENT_IMPORT
     setImportDept(department === 'all' ? config.defaultDepartment : department);
   }, [department, config.defaultDepartment]);
 
-  useEffect(() => {
-    apiFetch('/import/projects', token)
-      .then(r => setProjects(r.data || []))
-      .catch(() => setProjects([]));
-  }, [token]);
-
   const loadBatches = useCallback(() => {
-    apiFetch(`${config.basePath}/batches?limit=10`, token)
+    const query = new URLSearchParams({ limit: 10 });
+    if (projectId) query.set('projectId', projectId);
+    apiFetch(`${config.basePath}/batches?${query}`, token)
       .then(r => setBatches(r.data || []))
       .catch(() => setBatches([]));
-  }, [token, config.basePath]);
+  }, [token, config.basePath, projectId]);
 
   useEffect(() => { loadBatches(); }, [loadBatches]);
 
@@ -195,6 +192,7 @@ export default function ImportModule({ token, department, config = CLIENT_IMPORT
 
       const { data } = await postFile(`${config.basePath}/commit`, token, fd);
       setResult(data);
+      invalidate({ scope: 'import' });
       setStep(3);
       toast.success(`Imported ${plural(data.created, config.noun, config.nounPlural)}`);
       loadBatches();
@@ -209,6 +207,7 @@ export default function ImportModule({ token, department, config = CLIENT_IMPORT
     if (!window.confirm(`Undo this import? ${config.nounPlural} it created will be permanently deleted. Records it only updated stay as they are.`)) return;
     try {
       const { data } = await apiFetch(`${config.basePath}/batches/${batchId}`, token, { method: 'DELETE' });
+      invalidate({ scope: 'import' });
       toast.success(`Removed ${plural(data.removed ?? data.deleted ?? 0, `imported ${config.noun}`, `imported ${config.nounPlural}`)}`);
       loadBatches();
       if (result?.batchId === batchId) reset();

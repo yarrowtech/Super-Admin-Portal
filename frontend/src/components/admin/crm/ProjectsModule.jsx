@@ -32,7 +32,7 @@ import {
   useCrmPrefetch,
 } from '../../../hooks/useCrmQueries';
 import {
-  DEPT_BADGE_TONE, PRIORITY_TONE, PRIORITY_OPTIONS,
+  DEPT_BADGE_TONE, PRIORITY_TONE, PRIORITY_OPTIONS, useProjectScope,
   fmt, fmtDateTime, userLabel,
 } from './crmShared';
 
@@ -59,6 +59,8 @@ function DeptBar({ media, marketing, both, total }) {
 // ── Project index ─────────────────────────────────────────────────────────────
 
 function ProjectCard({ row, stageColors, onOpen, onUpload }) {
+  const { selectProject } = useProjectScope();
+  const navigate = useNavigate();
   return (
     <div
       className="group overflow-hidden rounded-2xl border border-neutral-200 bg-white transition-shadow hover:shadow-md dark:border-neutral-800 dark:bg-neutral-900"
@@ -118,6 +120,16 @@ function ProjectCard({ row, stageColors, onOpen, onUpload }) {
               <p className="mt-2 text-[11px] text-neutral-400">Last activity {fmt(row.lastActivity)}</p>
             )}
           </button>
+          <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold text-[var(--portal-accent)]">
+            {['Influencers', 'Vendors'].map(label => (
+              <button key={label} type="button" className="hover:underline" onClick={() => {
+                selectProject(row.projectId || 'unassigned');
+                navigate(`/admin/crm/${label.toLowerCase()}`);
+              }}>
+                {label} ({label === 'Vendors' ? row.vendorCount : row.influencerCount})
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-2">
@@ -645,6 +657,7 @@ function ProjectWorkspace({ project, token, department, statuses, users, project
 // ── Module ────────────────────────────────────────────────────────────────────
 
 export default function ProjectsModule({ token, department }) {
+  const { projectId, projects: options, unassignedInfluencers, unassignedVendors } = useProjectScope();
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState(null);
   const [importRow, setImportRow]   = useState(null);
@@ -669,7 +682,20 @@ export default function ProjectsModule({ token, department }) {
   const breakdownQuery = useCrmProjectBreakdown(department);
   // Memoised: `data || []` would be a fresh array identity on every render,
   // which defeats the useMemo hooks below that depend on `rows`.
-  const rows = useMemo(() => breakdownQuery.data || [], [breakdownQuery.data]);
+  const rows = useMemo(() => {
+    const byId = new Map((breakdownQuery.data || []).map(row => [row.projectId, row]));
+    const scopes = [...options, { _id: null, name: 'Unassigned', influencerCount: unassignedInfluencers, vendorCount: unassignedVendors }];
+    for (const { _id, name, projectCode, themeColor, influencerCount, vendorCount } of scopes) {
+      if (!byId.has(_id) && !influencerCount && !vendorCount) continue;
+      const clients = byId.get(_id) || {
+        projectId: _id, projectName: name, projectCode, themeColor,
+        total: 0, imported: 0, overdue: 0, media: 0, marketing: 0, both: 0, stages: [],
+      };
+      byId.set(_id, { ...clients, influencerCount, vendorCount });
+    }
+    const allRows = [...byId.values()];
+    return projectId === 'all' ? allRows : allRows.filter(row => (row.projectId || 'unassigned') === projectId);
+  }, [breakdownQuery.data, projectId, options, unassignedInfluencers, unassignedVendors]);
   const loading = breakdownQuery.isLoading;
   const load = breakdownQuery.refetch;
 
@@ -745,7 +771,7 @@ export default function ProjectsModule({ token, department }) {
       <SectionCard
         title="Projects"
         icon="folder_special"
-        description="Every client grouped under the project it belongs to. Open a project to manage its clients or upload a spreadsheet."
+        description="Open a project to manage clients, or select Influencers or Vendors to view those records."
         loading={loading}
         empty={!loading && rows.length === 0}
         emptyIcon="folder_off"

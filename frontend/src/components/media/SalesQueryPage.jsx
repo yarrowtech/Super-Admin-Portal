@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import useSalesRevision from '../../hooks/useSalesRevision';
 import { useAuth } from '../../context/AuthContext';
 import { departmentApi } from '../../services/departments';
 import { CANONICAL_PROJECTS } from '../../config/projectNames';
 import PortalHeader from '../common/PortalHeader';
 import SalesPortalLayout from './SalesPortalLayout';
 import VendorQuestionnaireForm from './VendorQuestionnaireForm';
+import SalesFormShare from './SalesFormShare';
 import GenericQuestionForm from './GenericQuestionForm';
 import { SubmissionDetailModal } from './salesSubmissionShared';
 import { formatDate, projectDisplay } from './salesSubmissionUtils';
@@ -12,7 +14,7 @@ import { loadDraft, clearDraft, clearDraftsByPrefix, useDraftAutosave } from './
 
 const cardClass = 'rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900';
 
-const BUYER_CATEGORIES = [
+export const BUYER_CATEGORIES = [
   { id: 'vendor', label: 'Vendor', icon: 'local_shipping' },
   { id: 'retailer', label: 'Retailer', icon: 'storefront' },
   { id: 'store-owner', label: 'Store Owner', icon: 'store' },
@@ -177,23 +179,23 @@ const SalesQueryPage = () => {
     };
   }, []);
 
-  const loadQueries = () => {
-    if (!token) return;
-    setLoadingQueries(true);
+  const [revision, loadQueries] = useSalesRevision(token);
+  useEffect(() => {
+    if (!token) return undefined;
+    let alive = true;
     departmentApi
       .getSalesQueries(token)
       .then((response) => {
+        if (!alive) return;
         const payload = response?.data?.data || response?.data || {};
-        setQueries(Array.isArray(payload.queries) ? payload.queries : []);
+        const rows = Array.isArray(payload.queries) ? payload.queries : [];
+        setQueries(rows);
+        setViewItem(item => item && (rows.find(row => row._id === item._id) || null));
       })
       .catch(() => {})
-      .finally(() => setLoadingQueries(false));
-  };
-
-  useEffect(() => {
-    loadQueries();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+      .finally(() => { if (alive) setLoadingQueries(false); });
+    return () => { alive = false; };
+  }, [token, revision]);
 
   const resetWizard = () => {
     clearDraft(stageKey);
@@ -327,7 +329,8 @@ const SalesQueryPage = () => {
             )}
 
             {formProject && category && (
-              <div key={category.id} className="app-page-enter border-t border-neutral-100 pt-5 dark:border-neutral-800">
+              <div key={formProject.code + category.id} className="app-page-enter border-t border-neutral-100 pt-5 dark:border-neutral-800">
+                <SalesFormShare project={formProject} category={category} token={token} />
                 <StepKicker step="3" title="Fill the questionnaire" />
                 <div className="-mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                   {projects.map((item) => (

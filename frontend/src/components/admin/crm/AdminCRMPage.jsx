@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useCrmInvalidate } from '../../../hooks/useCrmQueries';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE_URL } from '../../../config/backend';
@@ -16,7 +17,6 @@ import DropdownMenu from '../../ui/DropdownMenu';
 import Skeleton from '../../ui/Skeleton';
 import EmptyState from '../../ui/EmptyState';
 import ClientDetailDrawer from './ClientDetailDrawer';
-import PipelineBoard from './PipelineBoard';
 import ImportModule from './ImportModule';
 import InfluencersModule from './InfluencersModule';
 import ProjectsModule from './ProjectsModule';
@@ -72,7 +72,7 @@ function CRMDashboard({ token, department }) {
   const [statuses] = useStatusOptions(token, department);
   const { projectId, project } = useProjectScope();
 
-  // Stage name -> configured colour, so the dashboard, pipeline board and client
+  // Stage name -> configured colour, so the dashboard and client
   // table all render a given stage in the same colour.
   const stageColors = React.useMemo(
     () => Object.fromEntries(statuses.map(s => [s.name, s.color])),
@@ -292,7 +292,7 @@ function CRMDashboard({ token, department }) {
               <button
                 key={s._id}
                 type="button"
-                onClick={() => navigate('/admin/crm/pipeline')}
+                onClick={() => navigate('/admin/crm/clients')}
                 className="group flex w-full items-center gap-3 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/50"
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
@@ -336,6 +336,7 @@ function ClientsModule({ token, department }) {
   // module reads it rather than carrying a second, competing dropdown.
   // 'all' is every project; 'unassigned' reaches the pre-project records.
   const { projectId, project, projects } = useProjectScope();
+  const invalidate = useCrmInvalidate();
   const projectFilter = projectId === 'all' ? '' : projectId;
   const [selectedIds, setSelectedIds] = useState([]);
   // Bumped to clear the table's selection without refetching.
@@ -380,12 +381,17 @@ function ClientsModule({ token, department }) {
   }, [selectedIds, clients]);
   useEffect(() => { load(); }, [load]);
 
+  const refreshClients = () => {
+    invalidate();
+    load();
+  };
+
   const handleDelete = async (row) => {
     if (!window.confirm(`Deactivate “${row.name}”? The record is archived, not erased, and can be restored in the database.`)) return;
     try {
       await apiFetch(`/clients/${row._id}`, token, { method: 'DELETE' });
       toast.success('Client deactivated');
-      load();
+      refreshClients();
     } catch (err) { toast.error(err.message); }
   };
 
@@ -478,7 +484,7 @@ function ClientsModule({ token, department }) {
       <ClientFormModal
         open={modalOpen}
         onClose={() => { setModalOpen(false); setEditTarget(null); }}
-        onSaved={load}
+        onSaved={refreshClients}
         token={token}
         editData={editTarget}
         statuses={statuses}
@@ -492,7 +498,7 @@ function ClientsModule({ token, department }) {
         token={token}
         statuses={statuses}
         onClose={() => setDetailId(null)}
-        onChanged={load}
+        onChanged={refreshClients}
         onEdit={(c) => { setDetailId(null); setEditTarget(c); setModalOpen(true); }}
       />
 
@@ -576,7 +582,7 @@ function ClientsModule({ token, department }) {
           projects={projects}
           canDeactivate={isAdmin}
           onClear={() => setResetKey(k => k + 1)}
-          onDone={load}
+          onDone={refreshClients}
         />
         {totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-neutral-100 px-4 py-3 dark:border-neutral-800">
@@ -587,363 +593,6 @@ function ClientsModule({ token, department }) {
             </div>
           </div>
         )}
-      </SectionCard>
-    </>
-  );
-}
-
-// ── Contacts module ───────────────────────────────────────────────────────────
-const BLANK_CONTACT = { client:'', firstName:'', lastName:'', title:'', email:'', phone:'', department:'media', role:'', isPrimary:false, notes:'' };
-
-function ContactsModule({ token, department }) {
-  const { projectId } = useProjectScope();
-  const toast = useToast();
-  const [contacts, setContacts] = useState([]);
-  const [loading, setLoading]   = useState(true);
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch]     = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState(null);
-  const [form, setForm]         = useState(BLANK_CONTACT);
-  const [saving, setSaving]     = useState(false);
-
-  const clients = useClientOptions(token, department);
-
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput.trim()), 350);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    const q = new URLSearchParams({ department, ...(search ? { search } : {}) }).toString();
-    apiFetch(withProject(`/contacts?${q}`, projectId), token)
-      .then(r => setContacts(r.data || []))
-      .catch(err => toast.error(err.message))
-      .finally(() => setLoading(false));
-  }, [token, department, search, projectId]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const openCreate = () => { setEditTarget(null); setForm(BLANK_CONTACT); setModalOpen(true); };
-  const openEdit   = (c)  => {
-    setEditTarget(c);
-    setForm({ ...BLANK_CONTACT, ...c, client: c.client?._id || c.client || '' });
-    setModalOpen(true);
-  };
-
-  const handleDelete = async (row) => {
-    if (!window.confirm(`Remove contact “${row.firstName} ${row.lastName || ''}”?`)) return;
-    try {
-      await apiFetch(`/contacts/${row._id}`, token, { method: 'DELETE' });
-      toast.success('Contact removed');
-      load();
-    } catch (err) { toast.error(err.message); }
-  };
-
-  const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      if (editTarget?._id) {
-        await apiFetch(`/contacts/${editTarget._id}`, token, { method:'PUT', body: JSON.stringify(form) });
-        toast.success('Contact updated');
-      } else {
-        await apiFetch('/contacts', token, { method:'POST', body: JSON.stringify(form) });
-        toast.success('Contact created');
-      }
-      setModalOpen(false);
-      load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const columns = [
-    { key:'name', header:'Name', render:r => (
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--portal-accent-soft)] text-xs font-bold" style={{ color:'var(--portal-accent)' }}>
-          {(r.firstName?.[0] || '?').toUpperCase()}
-        </div>
-        <div>
-          <p className="font-semibold text-neutral-900 dark:text-neutral-100">{r.firstName} {r.lastName}</p>
-          {r.role && <p className="text-xs text-neutral-500">{r.role}</p>}
-        </div>
-      </div>
-    )},
-    { key:'title', header:'Title', render:r => <span className="text-sm text-neutral-600 dark:text-neutral-400">{r.title||'—'}</span> },
-    { key:'email', header:'Email', render:r => <span className="text-sm text-neutral-600 dark:text-neutral-400">{r.email||'—'}</span> },
-    { key:'phone', header:'Phone', render:r => <span className="text-sm text-neutral-600 dark:text-neutral-400">{r.phone||'—'}</span> },
-    { key:'department', header:'Dept', render:r => <StatusBadge tone={DEPT_BADGE_TONE[r.department]||'neutral'} label={r.department} /> },
-    { key:'client', header:'Client', render:r => <span className="text-xs text-neutral-500">{r.client?.name||'—'}</span> },
-  ];
-
-  return (
-    <>
-      <Modal open={modalOpen} title={editTarget ? 'Edit Contact' : 'New Contact'} onClose={() => setModalOpen(false)}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button variant="accent" type="submit" form="crm-contact-form" loading={saving}>{editTarget ? 'Save' : 'Create'}</Button>
-          </div>
-        }
-      >
-        <form id="crm-contact-form" onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <ClientPicker
-              clients={clients}
-              value={form.client}
-              onChange={set('client')}
-              label="Client Organisation"
-              required={false}
-              allowNone
-            />
-          </div>
-          <Input label="First Name *" required name="firstName" value={form.firstName} onChange={set('firstName')} />
-          <Input label="Last Name"     name="lastName"  value={form.lastName}  onChange={set('lastName')} />
-          <Input label="Title"         name="title"     value={form.title}     onChange={set('title')} />
-          <Input label="Email"         name="email"     type="email" value={form.email} onChange={set('email')} />
-          <Input label="Phone"         name="phone"     type="tel"  value={form.phone} onChange={set('phone')} />
-          <Input label="Role"          name="role"      value={form.role}      onChange={set('role')} />
-          <Select label="Department *" name="department" required value={form.department} onChange={set('department')} options={DEPT_OPTIONS} />
-          <div className="flex items-center gap-2 pt-5">
-            <input type="checkbox" id="isPrimary" checked={form.isPrimary} onChange={set('isPrimary')} className="h-4 w-4 rounded border-neutral-300" />
-            <label htmlFor="isPrimary" className="text-sm text-neutral-700 dark:text-neutral-300">Primary contact</label>
-          </div>
-          <div className="sm:col-span-2">
-            <TextArea label="Notes" rows={2} name="notes" value={form.notes} onChange={set('notes')} />
-          </div>
-        </form>
-      </Modal>
-
-      <SectionCard title={`Contacts${contacts.length ? ` (${contacts.length})` : ''}`} icon="contacts" description="People within client organisations"
-        loading={loading} empty={!loading && contacts.length === 0}
-        emptyTitle="No contacts yet" emptyAction={{ label:'Add Contact', onClick:openCreate }}
-        action={
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-neutral-400">search</span>
-              <input
-                value={searchInput}
-                onChange={e => setSearchInput(e.target.value)}
-                placeholder="Search contacts…"
-                aria-label="Search contacts"
-                className="h-9 w-44 rounded-lg border border-neutral-200 bg-white pl-8 pr-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-              />
-            </div>
-            <Button variant="accent" size="sm" icon={<span className="material-symbols-outlined text-base">add</span>} onClick={openCreate}>Add Contact</Button>
-          </div>
-        }
-        noBodyPadding
-      >
-        <DataTable
-          columns={columns}
-          rows={contacts}
-          rowKey="_id"
-          onRowClick={openEdit}
-          rowActions={(row) => [
-            { label: 'Edit',   icon: 'edit',   onClick: () => openEdit(row) },
-            { label: 'Remove', icon: 'delete', tone: 'danger', onClick: () => handleDelete(row) },
-          ]}
-          emptyTitle="No contacts"
-        />
-      </SectionCard>
-    </>
-  );
-}
-
-// ── Status Management ─────────────────────────────────────────────────────────
-const BLANK_STATUS = { name:'', department:'shared', color:'#6366f1', order:0, description:'', isDefault:false, isTerminal:false };
-
-function StatusModule({ token, department }) {
-  const toast = useToast();
-  const [statuses, setStatuses] = useState([]);
-  const [loading, setLoading]   = useState(true);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState(null);
-  const [form, setForm]         = useState(BLANK_STATUS);
-  const [saving, setSaving]     = useState(false);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    apiFetch(`/statuses?department=${department}`, token)
-      .then(r => setStatuses(r.data || []))
-      .catch(err => toast.error(err.message))
-      .finally(() => setLoading(false));
-  }, [token, department]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const set = (k) => (e) => setForm(f => ({
-    ...f,
-    [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value,
-  }));
-
-  const openCreate = (dept) => {
-    setEditTarget(null);
-    setForm({ ...BLANK_STATUS, department: dept || (department === 'all' ? 'shared' : department) });
-    setModalOpen(true);
-  };
-  const openEdit = (s) => { setEditTarget(s); setForm({ ...BLANK_STATUS, ...s }); setModalOpen(true); };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const payload = { ...form, order: Number(form.order) || 0 };
-      if (editTarget?._id) {
-        await apiFetch(`/statuses/${editTarget._id}`, token, { method:'PUT', body: JSON.stringify(payload) });
-        toast.success('Status updated');
-      } else {
-        await apiFetch('/statuses', token, { method:'POST', body: JSON.stringify(payload) });
-        toast.success('Status created');
-      }
-      setModalOpen(false);
-      load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async (s) => {
-    if (!window.confirm(`Retire the “${s.name}” stage? Clients already in it keep the label, but it can no longer be selected.`)) return;
-    try {
-      await apiFetch(`/statuses/${s._id}`, token, { method:'DELETE' });
-      toast.success('Status retired');
-      load();
-    } catch (err) { toast.error(err.message); }
-  };
-
-  /** Reorder by swapping `order` with the neighbour — the pipeline reads in this sequence. */
-  const move = async (list, index, delta) => {
-    const target = list[index + delta];
-    const current = list[index];
-    if (!target) return;
-    try {
-      await Promise.all([
-        apiFetch(`/statuses/${current._id}`, token, { method:'PUT', body: JSON.stringify({ order: target.order }) }),
-        apiFetch(`/statuses/${target._id}`,  token, { method:'PUT', body: JSON.stringify({ order: current.order }) }),
-      ]);
-      load();
-    } catch (err) { toast.error(err.message); }
-  };
-
-  const byDept = (d) => statuses.filter(s => s.department === d).sort((a, b) => a.order - b.order);
-
-  const renderGroup = (title, dept) => {
-    const items = byDept(dept);
-    return (
-      <div key={dept}>
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs font-bold uppercase tracking-wider text-neutral-400">{title}</p>
-          <button
-            type="button"
-            onClick={() => openCreate(dept)}
-            className="text-xs font-bold text-[var(--portal-accent)] hover:underline"
-          >
-            + Add stage
-          </button>
-        </div>
-        {items.length === 0 ? (
-          <p className="text-sm italic text-neutral-400">None configured</p>
-        ) : (
-          <ol className="space-y-1.5">
-            {items.map((s, i) => (
-              <li
-                key={s._id}
-                className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-800"
-              >
-                <span className="w-5 shrink-0 text-center text-[11px] font-bold text-neutral-400">{i + 1}</span>
-                <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: s.color }} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">{s.name}</p>
-                    {s.isDefault  && <StatusBadge tone="info"    label="Default"  dot={false} />}
-                    {s.isTerminal && <StatusBadge tone="success" label="Terminal" dot={false} />}
-                  </div>
-                  {s.description && <p className="truncate text-xs text-neutral-500">{s.description}</p>}
-                </div>
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <button type="button" onClick={() => move(items, i, -1)} disabled={i === 0}
-                    aria-label={`Move ${s.name} earlier`}
-                    className="rounded p-1 text-neutral-400 hover:bg-neutral-100 disabled:opacity-30 dark:hover:bg-neutral-700">
-                    <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-                  </button>
-                  <button type="button" onClick={() => move(items, i, 1)} disabled={i === items.length - 1}
-                    aria-label={`Move ${s.name} later`}
-                    className="rounded p-1 text-neutral-400 hover:bg-neutral-100 disabled:opacity-30 dark:hover:bg-neutral-700">
-                    <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
-                  </button>
-                  <button type="button" onClick={() => openEdit(s)} aria-label={`Edit ${s.name}`}
-                    className="rounded p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-700">
-                    <span className="material-symbols-outlined text-[16px]">edit</span>
-                  </button>
-                  <button type="button" onClick={() => handleDelete(s)} aria-label={`Retire ${s.name}`}
-                    className="rounded p-1 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20">
-                    <span className="material-symbols-outlined text-[16px]">delete</span>
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <>
-      <Modal open={modalOpen} title={editTarget ? 'Edit Status' : 'New Status'} description="Stages define the relationship pipeline and the order it flows in" onClose={() => setModalOpen(false)}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button variant="accent" type="submit" form="crm-status-form" loading={saving}>{editTarget ? 'Save Changes' : 'Create Status'}</Button>
-          </div>
-        }
-      >
-        <form id="crm-status-form" onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <Input label="Status Name *" required name="name" value={form.name} onChange={set('name')} placeholder="e.g. Proposal Sent" />
-          </div>
-          <Select label="Department" name="department" value={form.department} onChange={set('department')}
-            options={[{ value:'media', label:'Media' }, { value:'marketing', label:'Marketing' }, { value:'shared', label:'Shared (both)' }]}
-          />
-          <Input label="Sort Order" name="order" type="number" value={form.order} onChange={set('order')} />
-          <div>
-            <label className="mb-1.5 block text-sm font-bold text-neutral-700 dark:text-neutral-200" htmlFor="status-color">Colour</label>
-            <input id="status-color" type="color" value={form.color} onChange={set('color')} className="h-11 w-full cursor-pointer rounded-lg border border-neutral-200 p-1 dark:border-neutral-700" />
-          </div>
-          <div className="flex flex-col justify-center gap-2 pt-5">
-            <label className="flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300">
-              <input type="checkbox" checked={Boolean(form.isDefault)} onChange={set('isDefault')} className="h-4 w-4 rounded border-neutral-300" />
-              Default entry stage
-            </label>
-            <label className="flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300">
-              <input type="checkbox" checked={Boolean(form.isTerminal)} onChange={set('isTerminal')} className="h-4 w-4 rounded border-neutral-300" />
-              Terminal (closes the pipeline)
-            </label>
-          </div>
-          <div className="sm:col-span-2">
-            <Input label="Description" name="description" value={form.description} onChange={set('description')} placeholder="Optional — shown in status tooltips" />
-          </div>
-        </form>
-      </Modal>
-
-      <SectionCard title="Status Management" icon="flag" description="Department-aware configurable relationship pipelines, in stage order"
-        loading={loading}
-        action={<Button variant="accent" size="sm" icon={<span className="material-symbols-outlined text-base">add</span>} onClick={() => openCreate()}>Add Status</Button>}
-      >
-        <div className="space-y-6">
-          {renderGroup('Media Pipeline', 'media')}
-          {renderGroup('Marketing Pipeline', 'marketing')}
-          {renderGroup('Shared Stages', 'shared')}
-        </div>
       </SectionCard>
     </>
   );
@@ -1532,6 +1181,7 @@ function EmailModule({ token, department }) {
 const BLANK_VENDOR = { name:'', project:'', department:'media', entityType:'vendor', category:'', contactPerson:'', email:'', phone:'', website:'', notes:'' };
 
 function VendorsModule({ token, department }) {
+  const invalidate = useCrmInvalidate();
   const toast = useToast();
   const { projectId, projects } = useProjectScope();
   const [items, setItems]       = useState([]);
@@ -1580,6 +1230,7 @@ function VendorsModule({ token, department }) {
     try {
       await apiFetch(`/vendors/${row._id}`, token, { method: 'DELETE' });
       toast.success('Removed');
+      invalidate({ scope: 'records' });
       load();
     } catch (err) { toast.error(err.message); }
   };
@@ -1595,6 +1246,7 @@ function VendorsModule({ token, department }) {
         await apiFetch('/vendors', token, { method:'POST', body: JSON.stringify({ ...form, project: form.project || null }) });
         toast.success('Created');
       }
+      invalidate({ scope: 'records' });
       setModalOpen(false);
       load();
     } catch (err) {
@@ -1846,7 +1498,7 @@ function AnalyticsModule({ token, department }) {
         </SectionCard>
 
         <SectionCard title="Clients by Status" icon="bar_chart"
-          description="Where the client base sits in the pipeline"
+          description="Clients grouped by status"
           loading={loading} empty={!loading && !data?.clientsByStatus?.length} emptyTitle="No client data yet" skeletonRows={4}>
           <BarList rows={data?.clientsByStatus || []} />
         </SectionCard>
@@ -1871,13 +1523,12 @@ function AnalyticsModule({ token, department }) {
 function SettingsModule() {
   const ENDPOINTS = [
     '/api/v1/crm/dashboard','/api/v1/crm/clients','/api/v1/crm/clients/:id/overview',
-    '/api/v1/crm/pipeline','/api/v1/crm/contacts','/api/v1/crm/statuses',
     '/api/v1/crm/email-templates','/api/v1/crm/followups','/api/v1/crm/communications',
     '/api/v1/crm/vendors','/api/v1/crm/analytics','/api/v1/crm/users',
   ];
   const PERMISSIONS = [
     ['Super Admin / Admin', 'Full CRM access — all departments, all records, all settings'],
-    ['media_head',          'Media CRM records — clients, contacts, follow-ups, communications'],
+    ['media_head',          'Media CRM records — clients, follow-ups, communications'],
     ['media_marketing',     'Marketing CRM records'],
     ['media_sales',         'Marketing context — clients and follow-ups'],
     ['CRM Viewer (future)', 'Read-only access to assigned records'],
@@ -1933,49 +1584,13 @@ function SettingsModule() {
   );
 }
 
-// ── Pipeline module ───────────────────────────────────────────────────────────
-// Thin wrapper so the board can open the same Client 360 drawer the list uses.
-function PipelineModule({ token, department }) {
-  const { projectId } = useProjectScope();
-  const [detailId, setDetailId] = useState(null);
-  const [statuses] = useStatusOptions(token, department);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  return (
-    <>
-      <ClientDetailDrawer
-        open={Boolean(detailId)}
-        clientId={detailId}
-        token={token}
-        statuses={statuses}
-        onClose={() => setDetailId(null)}
-        onChanged={() => setReloadKey(k => k + 1)}
-      />
-      <SectionCard
-        title="Relationship Pipeline"
-        icon="view_kanban"
-        description="Drag a client card between stages to move it through the pipeline"
-        noBodyPadding
-        bodyClassName="p-4"
-      >
-        <div className="p-4">
-          <PipelineBoard key={`${reloadKey}-${projectId}`} token={token} department={department} onOpenClient={setDetailId} />
-        </div>
-      </SectionCard>
-    </>
-  );
-}
-
 // ── Module registry ───────────────────────────────────────────────────────────
 const MODULES = [
   { id:'dashboard', label:'Dashboard',           icon:'dashboard',              Component: CRMDashboard },
   { id:'clients',   label:'Clients',              icon:'groups',                 Component: ClientsModule },
-  { id:'pipeline',  label:'Pipeline',             icon:'view_kanban',            Component: PipelineModule },
   { id:'influencers', label:'Influencers',        icon:'diversity_3',            Component: InfluencersModule },
   { id:'projects',  label:'Projects',             icon:'folder_special',         Component: ProjectsModule },
   { id:'import',    label:'Import from Excel',    icon:'upload_file',            Component: ImportModule },
-  { id:'contacts',  label:'Contacts',             icon:'contacts',               Component: ContactsModule },
-  { id:'statuses',  label:'Status Management',    icon:'flag',                   Component: StatusModule },
   { id:'email',     label:'Email & Content',      icon:'email',                  Component: EmailModule },
   { id:'followups', label:'Follow-ups',           icon:'event_available',        Component: FollowUpsModule },
   { id:'reminders', label:'Reminders',            icon:'notifications_active',   Component: RemindersModule },
@@ -1992,10 +1607,10 @@ const MODULES = [
 // are deliberately absent here rather than shown as dead links.
 const NAV_GROUPS = [
   { id:'overview',     label:'Overview',                      moduleIds:['dashboard'] },
-  { id:'relationship', label:'Relationship Management',       moduleIds:['clients','influencers','pipeline','projects','contacts','statuses'] },
+  { id:'relationship', label:'Records',                       moduleIds:['clients','influencers','vendors'] },
+  { id:'projects',     label:'Projects & Imports',            moduleIds:['projects','import'] },
   { id:'activities',   label:'Activities',                    moduleIds:['followups','comms','email'] },
-  { id:'network',      label:'Business Network',              moduleIds:['vendors'] },
-  { id:'intelligence', label:'Insights & Settings',           moduleIds:['analytics','import','settings'] },
+  { id:'intelligence', label:'Insights & Settings',           moduleIds:['analytics','settings'] },
 ];
 
 const MODULE_BY_ID = Object.fromEntries(MODULES.map(m => [m.id, m]));
@@ -2025,7 +1640,7 @@ export default function AdminCRMPage() {
   // department choice was, so returning to the CRM lands in the same project.
   const [projectId, setProjectId] = useState(readStoredProject);
   const {
-    projects, unassignedClients, unassignedInfluencers, unassignedVendors, loading: projectsLoading,
+    projects, totals, unassignedClients, unassignedInfluencers, unassignedVendors, loading: projectsLoading,
   } = useProjectOptions(token);
 
   const selectProject = useCallback((id) => {
@@ -2047,8 +1662,8 @@ export default function AdminCRMPage() {
   );
 
   const scope = useMemo(
-    () => ({ projectId, project: activeProject, projects, unassignedClients }),
-    [projectId, activeProject, projects, unassignedClients],
+    () => ({ projectId, project: activeProject, projects, selectProject, unassignedClients, unassignedInfluencers, unassignedVendors }),
+    [projectId, activeProject, projects, selectProject, unassignedClients, unassignedInfluencers, unassignedVendors],
   );
 
   const [collapsedGroups, setCollapsedGroups] = useState(readCollapsedGroups);
@@ -2084,15 +1699,21 @@ export default function AdminCRMPage() {
     });
   }, []);
 
-  const [counts, setCounts] = useState({});
+  const [overdue, setOverdue] = useState(0);
+  const counts = {
+    ...(projectId === 'all' ? totals : projectId === 'unassigned'
+      ? { clients: unassignedClients, influencers: unassignedInfluencers, vendors: unassignedVendors }
+      : { clients: activeProject?.clientCount, influencers: activeProject?.influencerCount, vendors: activeProject?.vendorCount }),
+    followups: overdue || undefined,
+  };
   useEffect(() => {
     let cancelled = false;
     apiFetch(withProject(`/dashboard?department=${department}`, projectId), token)
       .then(r => {
         if (cancelled) return;
-        setCounts({ clients: r.data?.activeClients || 0, followups: r.data?.overdueFollowUps || 0 });
+        setOverdue(r.data?.overdueFollowUps || 0);
       })
-      .catch(() => { if (!cancelled) setCounts({}); });
+      .catch(() => { if (!cancelled) setOverdue(0); });
     return () => { cancelled = true; };
   }, [token, department, activeId, projectId]);
 
@@ -2127,7 +1748,7 @@ export default function AdminCRMPage() {
                   : 'border-[color:var(--portal-accent)]'
               }`}
             >
-              <option value="all">All projects</option>
+              <option value="all">All projects{totals?.[activeId] != null ? ` (${totals[activeId]})` : ''}</option>
               {projects.map(p => (
                 <option key={p._id} value={p._id}>
                   {p.name}{projectCountKey && p[projectCountKey] != null ? ` (${p[projectCountKey]})` : ''}
@@ -2230,7 +1851,7 @@ export default function AdminCRMPage() {
                               className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full transition-opacity ${active ? 'opacity-100' : 'opacity-0'}`}
                               style={{ background:'var(--portal-accent)' }}
                             />
-                            <span className="relative material-symbols-outlined text-[19px]">
+                            <span className="relative material-symbols-outlined w-5 shrink-0 text-center text-[19px]">
                               {icon}
                               {/* Collapsed, the count has nowhere to sit inline — it
                                   becomes a dot so "there is work here" still reads. */}
@@ -2242,7 +1863,7 @@ export default function AdminCRMPage() {
                             {!navCollapsed && (
                               <>
                                 <span className="min-w-0 flex-1 truncate">{label}</span>
-                                {counts[id] > 0 && (
+                                {counts[id] != null && (
                                   // The follow-ups badge is an OVERDUE count, so it reads
                                   // red; the clients badge is a neutral total.
                                   <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
@@ -2252,7 +1873,7 @@ export default function AdminCRMPage() {
                                         ? 'bg-white/70 text-[var(--portal-accent)] dark:bg-neutral-900/50'
                                         : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
                                   }`}>
-                                    {counts[id] > 99 ? '99+' : counts[id]}
+                                    {counts[id]}
                                   </span>
                                 )}
                               </>
@@ -2287,7 +1908,7 @@ export default function AdminCRMPage() {
               >
                 {NAV_GROUPS_RESOLVED.map(({ id: gid, label: glabel, modules }) => (
                   <optgroup key={gid} label={glabel}>
-                    {modules.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    {modules.map(({ id, label }) => <option key={id} value={id}>{label}{counts[id] != null ? ` (${counts[id]})` : ''}</option>)}
                   </optgroup>
                 ))}
               </select>

@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Loader from '../components/common/Loader';
 import AccessDenied from '../components/common/AccessDenied';
+const PublicSalesForm = lazy(() => import('../components/media/PublicSalesForm'));
 const AdminLegalApprovals = lazy(() => import('../components/ceo/CEOLegalApproval'));
 const AdminMarketingAnalytics = lazy(() => import('../components/ceo/marketing/CEOMarketingAnalytics'));
 const ApiManagementPage = lazy(() => import('../components/admin/ApiManagement'));
@@ -368,6 +369,7 @@ export default function AppRoutes() {
         </div>
       }>
       <Routes>
+        <Route path="/sales/form/:formKey" element={<PublicSalesForm />} />
         <Route path="/access-denied" element={user ? <AccessDenied /> : <Navigate to="/login" replace />} />
         <Route
           path="/login"

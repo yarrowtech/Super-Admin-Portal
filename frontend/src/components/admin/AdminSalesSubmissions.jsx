@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import useSalesRevision from '../../hooks/useSalesRevision';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useConfirmDialog } from '../../context/ConfirmDialogContext';
@@ -471,22 +472,23 @@ const AdminSalesSubmissions = () => {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
-  const fetchSubmissions = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
+  const [revision, fetchSubmissions] = useSalesRevision(token);
+  useEffect(() => {
+    if (!token) return undefined;
+    let alive = true;
     setError('');
-    try {
-      const response = await departmentApi.getSalesQueries(token, { limit: 2000 });
-      const payload = response?.data?.data || response?.data || {};
-      setSubmissions(Array.isArray(payload.queries) ? payload.queries : []);
-    } catch (err) {
-      setError(err?.message || 'Failed to load sales submissions.');
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
-  useEffect(() => { fetchSubmissions(); }, [fetchSubmissions]);
+    departmentApi.getSalesQueries(token, { limit: 2000 })
+      .then(response => {
+        if (!alive) return;
+        const payload = response?.data?.data || response?.data || {};
+        const rows = Array.isArray(payload.queries) ? payload.queries : [];
+        setSubmissions(rows);
+        setViewItem(item => item && (rows.find(row => row._id === item._id) || null));
+      })
+      .catch(err => { if (alive) setError(err?.message || 'Failed to load sales submissions.'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [token, revision]);
 
   const projectOptions = useMemo(
     () => Array.from(new Set(submissions.flatMap((s) => (s.projects?.length ? s.projects : [s.project]).map((project) => project?.name).filter(Boolean)))),

@@ -1,17 +1,24 @@
 const cloudinary = require('cloudinary').v2;
+const { randomUUID } = require('node:crypto');
 const logger = require('../../utils/logger');
 const SalesQuery = require('../../models/department/SalesQuery');
 const SalesQuestion = require('../../models/department/SalesQuestion');
+const SalesFormLink = require('../../models/department/SalesFormLink');
+const User = require('../../models/auth/User');
 const { ROLES } = require('../../config/roles');
 const { getCache, setCache, deleteCache, deleteCachePrefix } = require('../../services/cache.service');
 
 const SALES_DASHBOARD_CACHE_KEY = 'sales:dashboard';
 const CEO_ANALYTICS_CACHE_PREFIX = 'ceo:sales-analytics:';
 
-const invalidateSalesQueryCaches = () => Promise.all([
-  deleteCache(SALES_DASHBOARD_CACHE_KEY),
-  deleteCachePrefix(CEO_ANALYTICS_CACHE_PREFIX),
-]);
+const { notifySalesChange } = require('../../services/socketRegistry');
+const invalidateSalesQueryCaches = async () => {
+  await Promise.all([
+    deleteCache(SALES_DASHBOARD_CACHE_KEY),
+    deleteCachePrefix(CEO_ANALYTICS_CACHE_PREFIX),
+  ]);
+  notifySalesChange();
+};
 
 const isAdmin = (req) => req.user?.role === ROLES.ADMIN;
 const isSales = (req) => req.user?.role === ROLES.MEDIA_SALES;
@@ -211,9 +218,57 @@ exports.listQueries = async (req, res) => {
   }
 };
 
+const products = new Map(Object.entries({
+  YARROWTECH: 'YARROWTECH', MATEBID: 'MATEBID', EEC: 'EdifyEight', EHC: 'EHC',
+  BETTERPASS: 'Better Pass', EFNBMMS: 'EFNBMMS', ESPORTSM: 'ESPORTSM',
+  ERMS: 'ERMS', EEC_B2B: 'EEC-B2B', SMARTFARMING: 'SMARTFARMING',
+}));
+const categories = new Map(Object.entries({
+  vendor: 'Vendor', retailer: 'Retailer', 'store-owner': 'Store Owner',
+  wholesaler: 'Wholesaler', manufacturer: 'Manufacturer', distributor: 'Distributor',
+  'franchise-owner': 'Franchise Owner', other: 'Other Buyer',
+}));
+
+exports.createFormLink = async (req, res, next) => {
+  try {
+    const { projectCode, categoryId } = req.body || {};
+    if (!products.has(projectCode) || !categories.has(categoryId)) {
+      return res.status(400).json({ error: 'Select a valid product and buyer category.' });
+    }
+    const selection = { owner: req.user._id, projectCode, categoryId };
+    const link = await SalesFormLink.findOneAndUpdate(selection, { $setOnInsert: selection },
+      { upsert: true, new: true, setDefaultsOnInsert: true });
+    res.json({ success: true, data: { key: link.key } });
+  } catch (error) { next(error); }
+};
+
+exports.resolveForm = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const link = await SalesFormLink.findOne({ key: req.params.key }).lean();
+    const owner = link && await User.findOne({
+      _id: link.owner, isActive: true, role: { $in: [ROLES.MEDIA_SALES, ROLES.ADMIN, ROLES.SUPER_ADMIN] },
+    }).select('department').lean();
+    if (!owner || !products.has(link.projectCode) || !categories.has(link.categoryId)) {
+      return res.status(404).json({ error: 'This questionnaire is unavailable.' });
+    }
+    req.sharedForm = {
+      owner, categoryId: link.categoryId,
+      project: { code: link.projectCode, name: products.get(link.projectCode) },
+    };
+    next();
+  } catch (error) { next(error); }
+};
+
 exports.createQuery = async (req, res) => {
   try {
     const body = req.body || {};
+    const owner = req.sharedForm?.owner || req.user;
+    if (req.sharedForm) {
+      body.project = req.sharedForm.project;
+      body.projects = [body.project];
+      body.buyerCategory = categories.get(req.sharedForm.categoryId);
+    }
     const project = typeof body.project === 'string' ? JSON.parse(body.project) : body.project;
     const projectsRaw = typeof body.projects === 'string' ? JSON.parse(body.projects) : body.projects;
     const projects = Array.isArray(projectsRaw) ? projectsRaw.filter((item) => item?.name) : [];
@@ -245,8 +300,8 @@ exports.createQuery = async (req, res) => {
     const files = Array.isArray(req.files) ? req.files : [];
     const images = files.length ? await uploadQueryImages(files) : [];
 
-    const query = await SalesQuery.create({
-      department: req.user?.department,
+    const query = new SalesQuery({
+      department: owner.department,
       project: primaryProject,
       projects: projects.length ? projects : [primaryProject],
       buyerCategory: body.buyerCategory,
@@ -275,11 +330,20 @@ exports.createQuery = async (req, res) => {
       onlineCollaboration: body.onlineCollaboration,
       answers: Array.isArray(answers) ? answers : [],
       notes: body.notes,
-      submittedBy: req.user?._id,
+      submittedBy: owner._id,
+      viaPublicForm: Boolean(req.sharedForm),
+      submissionRef: randomUUID(),
     });
 
-    await invalidateSalesQueryCaches();
+    await query.save({ writeConcern: { w: 'majority', j: true } });
+    // A refresh failure must not invite a duplicate submission after a committed write.
+    await invalidateSalesQueryCaches().catch(error => {
+      logger.warn({ err: error }, 'Sales response saved but report refresh failed');
+    });
 
+    if (req.sharedForm) return res.status(201).json({
+      success: true, data: { submissionRef: query.submissionRef, savedAt: query.createdAt },
+    });
     return res.status(201).json({ success: true, data: { query } });
   } catch (error) {
     logger.error({ err: error }, 'Failed to create sales query');
@@ -367,14 +431,14 @@ exports.deleteQuery = async (req, res) => {
 exports.listQuestions = async (req, res) => {
   try {
     const { projectCode, includeInactive } = req.query;
-    const normalizedProjectCode = normalizeProjectCode(projectCode);
+    const normalizedProjectCode = req.sharedForm?.project.code || normalizeProjectCode(projectCode);
 
     if (!normalizedProjectCode) {
       await Promise.all(['vendor', 'generic'].map(ensureDefaultQuestions));
     }
 
     const filter = {};
-    if (!isAdmin(req) || !(includeInactive === 'true' || includeInactive === '1')) {
+    if (req.sharedForm || !isAdmin(req) || !(includeInactive === 'true' || includeInactive === '1')) {
       filter.active = true;
     }
     if (normalizedProjectCode) {
@@ -384,6 +448,12 @@ exports.listQuestions = async (req, res) => {
       filter.$or = [{ projectCode: { $exists: false } }, { projectCode: '' }, { projectCode: null }];
     }
 
+    if (req.sharedForm) {
+      const { project, categoryId } = req.sharedForm;
+      filter.buyerCategoryId = { $in: [null, '', categoryId] };
+      const questions = await SalesQuestion.find(filter).select('question options').sort({ order: 1, createdAt: 1 });
+      return res.json({ success: true, data: { project, categoryId, questions } });
+    }
     const questions = await SalesQuestion.find(filter).sort({ projectCode: 1, order: 1, createdAt: 1 });
     return res.status(200).json({ success: true, data: { questions } });
   } catch (error) {

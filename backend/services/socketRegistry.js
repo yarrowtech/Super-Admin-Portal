@@ -14,4 +14,13 @@ const emitToUser = (userId, event, payload) => {
   }
 };
 
-module.exports = { registerSocket, emitToUser };
+const salesRoom = 'sales:reports';
+const joinSalesReports = (socket) => {
+  if (!['media_sales', 'admin', 'super_admin', 'ceo'].includes(socket.data.role)) return;
+  socket.join(salesRoom);
+  socket.emit('sales:ready');
+};
+
+const notifySalesChange = () => ioInstance?.to(salesRoom).emit('sales:changed');
+
+module.exports = { registerSocket, emitToUser, joinSalesReports, notifySalesChange };

@@ -1528,7 +1528,7 @@ function EmailModule({ token, department }) {
   );
 }
 
-// ── Vendors & Third Parties ───────────────────────────────────────────────────
+// Vendors
 const BLANK_VENDOR = { name:'', project:'', department:'media', entityType:'vendor', category:'', contactPerson:'', email:'', phone:'', website:'', notes:'' };
 
 function VendorsModule({ token, department }) {
@@ -1536,7 +1536,17 @@ function VendorsModule({ token, department }) {
   const { projectId, projects } = useProjectScope();
   const [items, setItems]       = useState([]);
   const [loading, setLoading]   = useState(true);
-  const [entityFilter, setEntityFilter] = useState('vendor');
+  const [category, setCategory] = useState('');
+  const categories = useMemo(() => (
+    [...new Set(items.map(item => item.category?.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b))
+  ), [items]);
+  const activeCategory = categories.includes(category) ? category : '';
+  const filteredItems = activeCategory
+    ? items.filter(item => item.category?.trim() === activeCategory)
+    : items;
+
+  useEffect(() => { setCategory(''); }, [department, projectId]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [form, setForm]         = useState(BLANK_VENDOR);
@@ -1544,11 +1554,11 @@ function VendorsModule({ token, department }) {
 
   const load = useCallback(() => {
     setLoading(true);
-    apiFetch(withProject(`/vendors?department=${department}&entityType=${entityFilter}`, projectId), token)
+    apiFetch(withProject(`/vendors?department=${department}`, projectId), token)
       .then(r => setItems(r.data || []))
       .catch(err => toast.error(err.message))
       .finally(() => setLoading(false));
-  }, [token, department, entityFilter, projectId, toast]);
+  }, [token, department, projectId, toast]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -1559,7 +1569,6 @@ function VendorsModule({ token, department }) {
     setForm({
       ...BLANK_VENDOR,
       department: department === 'all' ? BLANK_VENDOR.department : department,
-      entityType: entityFilter,
       project: projectId === 'all' || projectId === 'unassigned' ? '' : projectId,
     });
     setModalOpen(true);
@@ -1604,11 +1613,9 @@ function VendorsModule({ token, department }) {
     { key:'department', header:'Dept', render:r => <StatusBadge tone={DEPT_BADGE_TONE[r.department]||'neutral'} label={r.department} /> },
   ];
 
-  const entityLabel = entityFilter === 'vendor' ? 'Vendors' : 'Third Parties';
-
   return (
     <>
-      <Modal open={modalOpen} title={editTarget ? `Edit ${entityLabel.slice(0,-1)}` : `New ${entityLabel.slice(0,-1)}`} onClose={() => setModalOpen(false)}
+      <Modal open={modalOpen} title={editTarget ? 'Edit Vendor' : 'New Vendor'} onClose={() => setModalOpen(false)}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
@@ -1623,8 +1630,6 @@ function VendorsModule({ token, department }) {
           <Select label="Department" name="department" value={form.department} onChange={set('department')} options={DEPT_OPTIONS} />
           <Select label="Project" name="project" value={form.project} onChange={set('project')}
             options={[{ value:'', label:'Unassigned' }, ...projects.map(p => ({ value:p._id, label:p.name }))]} />
-          <Select label="Entity Type" name="entityType" value={form.entityType} onChange={set('entityType')}
-            options={[{ value:'vendor', label:'Vendor' }, { value:'third_party', label:'Third Party' }]} />
           <Input label="Category" name="category" value={form.category} onChange={set('category')} placeholder="e.g. Photography, Analytics" />
           <Input label="Contact Person" name="contactPerson" value={form.contactPerson} onChange={set('contactPerson')} />
           <Input label="Email" name="email" type="email" value={form.email} onChange={set('email')} />
@@ -1640,21 +1645,24 @@ function VendorsModule({ token, department }) {
       </Modal>
 
       <SectionCard
-        title={`${entityLabel} (${items.length})`}
-        icon={entityFilter === 'vendor' ? 'store' : 'integration_instructions'}
-        description={entityFilter === 'vendor' ? 'Media & Marketing service vendors' : 'Third-party integrations and partners'}
+        title={`Vendors (${filteredItems.length})`}
+        icon="store"
+        description="Media & Marketing service vendors"
         loading={loading}
         empty={!loading && items.length === 0}
-        emptyTitle={`No ${entityLabel.toLowerCase()} yet`}
-        emptyAction={{ label:`Add ${entityLabel.slice(0,-1)}`, onClick: openCreate }}
+        emptyTitle="No vendors yet"
+        emptyAction={{ label:'Add Vendor', onClick: openCreate }}
         action={
-          <div className="flex items-center gap-2">
-            <div className="flex rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-700 dark:bg-neutral-800">
-              {[['vendor','Vendors'],['third_party','Third Parties']].map(([v,l]) => (
-                <button key={v} type="button" onClick={() => setEntityFilter(v)}
-                  className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${entityFilter===v ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-700 dark:text-white' : 'text-neutral-500 hover:text-neutral-700 dark:text-neutral-400'}`}>{l}</button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by category"
+              value={activeCategory}
+              onChange={event => setCategory(event.target.value)}
+              className="max-w-48 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 focus:border-indigo-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            >
+              <option value="">All Categories</option>
+              {categories.map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
             <Button variant="accent" size="sm" icon={<span className="material-symbols-outlined text-base">add</span>} onClick={openCreate}>Add</Button>
           </div>
         }
@@ -1662,14 +1670,14 @@ function VendorsModule({ token, department }) {
       >
         <DataTable
           columns={columns}
-          rows={items}
+          rows={filteredItems}
           rowKey="_id"
           onRowClick={openEdit}
           rowActions={(row) => [
             { label: 'Edit',   icon: 'edit',   onClick: () => openEdit(row) },
             { label: 'Remove', icon: 'delete', tone: 'danger', onClick: () => handleDelete(row) },
           ]}
-          emptyTitle={`No ${entityLabel.toLowerCase()}`}
+          emptyTitle="No vendors"
         />
       </SectionCard>
     </>
@@ -1973,7 +1981,7 @@ const MODULES = [
   { id:'reminders', label:'Reminders',            icon:'notifications_active',   Component: RemindersModule },
   { id:'comms',     label:'Communication History',icon:'forum',                  Component: CommunicationsModule },
   { id:'activity',  label:'Activity Feed',        icon:'history',                Component: ActivityModule },
-  { id:'vendors',   label:'Vendors & 3rd Parties',icon:'store',                  Component: VendorsModule },
+  { id:'vendors',   label:'Vendors',               icon:'store',                  Component: VendorsModule },
   { id:'analytics', label:'Reports & Analytics',  icon:'bar_chart',              Component: AnalyticsModule },
   { id:'settings',  label:'CRM Settings',         icon:'settings',               Component: SettingsModule },
 ];

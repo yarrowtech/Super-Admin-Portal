@@ -96,7 +96,7 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
       fd.append('answers', JSON.stringify(questions.map((q) => ({ question: q.question, answer: answers[q._id] }))));
 
       const receipt = sharedForm
-        ? await departmentApi.submitPublicSalesForm(sharedForm.key, fd)
+        ? await departmentApi.submitPublicSalesForm(sharedForm.key, fd, sharedForm.visit)
         : await departmentApi.createSalesQuery(token, fd);
       clearDraft(draftKey);
       onSubmitted(receipt);

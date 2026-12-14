@@ -22,5 +22,6 @@ const joinSalesReports = (socket) => {
 };
 
 const notifySalesChange = () => ioInstance?.to(salesRoom).emit('sales:changed');
+const notifyFormVisit = () => ioInstance?.to(salesRoom).emit('sales:visit');
 
-module.exports = { registerSocket, emitToUser, joinSalesReports, notifySalesChange };
+module.exports = { registerSocket, emitToUser, joinSalesReports, notifySalesChange, notifyFormVisit };

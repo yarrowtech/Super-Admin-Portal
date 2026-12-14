@@ -4,6 +4,7 @@ const logger = require('../../utils/logger');
 const SalesQuery = require('../../models/department/SalesQuery');
 const SalesQuestion = require('../../models/department/SalesQuestion');
 const SalesFormLink = require('../../models/department/SalesFormLink');
+const formReports = require('../../services/salesFormReports');
 const User = require('../../models/auth/User');
 const { ROLES } = require('../../config/roles');
 const { getCache, setCache, deleteCache, deleteCachePrefix } = require('../../services/cache.service');
@@ -180,8 +181,10 @@ exports.listQueries = async (req, res) => {
   try {
     const { mine, project, buyerCategory, search, limit } = req.query;
     const filter = {};
+    const since = formReports.getSince(req.query.days);
+    if (since) filter.createdAt = { $gte: since };
 
-    if (isSales(req) || mine === 'true' || mine === '1') {
+    if ((isSales(req) && req.query.scope !== 'all') || mine === 'true' || mine === '1') {
       filter.submittedBy = req.user?._id;
     }
     const clauses = [];
@@ -201,14 +204,18 @@ exports.listQueries = async (req, res) => {
     }
     if (clauses.length) filter.$and = clauses;
 
-    const parsedLimit = Math.min(Math.max(Number(limit) || 50, 1), 2000);
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 2000);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const [queries, total] = await Promise.all([
+      SalesQuery.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * parsedLimit)
+        .limit(parsedLimit)
+        .populate('submittedBy', 'firstName lastName email'),
+      req.query.page ? SalesQuery.countDocuments(filter) : undefined,
+    ]);
 
-    const queries = await SalesQuery.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(parsedLimit)
-      .populate('submittedBy', 'firstName lastName email');
-
-    return res.status(200).json({ success: true, data: { queries } });
+    return res.status(200).json({ success: true, data: { queries, total } });
   } catch (error) {
     logger.error({ err: error }, 'Failed to fetch sales queries');
     return res.status(500).json({
@@ -223,11 +230,23 @@ const products = new Map(Object.entries({
   BETTERPASS: 'Better Pass', EFNBMMS: 'EFNBMMS', ESPORTSM: 'ESPORTSM',
   ERMS: 'ERMS', EEC_B2B: 'EEC-B2B', SMARTFARMING: 'SMARTFARMING',
 }));
+const projectSlug = code => products.get(code).toLowerCase().replace(/\s+/g, '-');
+const projectBySlug = new Map([...products.keys()].map(code => [projectSlug(code), code]));
 const categories = new Map(Object.entries({
   vendor: 'Vendor', retailer: 'Retailer', 'store-owner': 'Store Owner',
   wholesaler: 'Wholesaler', manufacturer: 'Manufacturer', distributor: 'Distributor',
   'franchise-owner': 'Franchise Owner', other: 'Other Buyer',
 }));
+
+exports.formReport = async (req, res, next) => {
+  try {
+    if (req.query.project && !products.has(req.query.project)) {
+      return res.status(400).json({ error: 'Unknown project' });
+    }
+    const data = await formReports.report(req.query, products, categories, projectSlug);
+    res.set('Cache-Control', 'no-store').json({ success: true, data });
+  } catch (error) { next(error); }
+};
 
 exports.createFormLink = async (req, res, next) => {
   try {
@@ -235,9 +254,10 @@ exports.createFormLink = async (req, res, next) => {
     if (!products.has(projectCode) || !categories.has(categoryId)) {
       return res.status(400).json({ error: 'Select a valid product and buyer category.' });
     }
-    const link = await SalesFormLink.forProject(projectCode, req.user._id, categoryId);
+    const key = projectSlug(projectCode);
+    const link = await SalesFormLink.forProject(projectCode, req.user._id, categoryId, key);
     res.json({ success: true, data: {
-      key: link.key, categoryId: link.categoryId, categoryLabel: categories.get(link.categoryId),
+      key, categoryId: link.categoryId, categoryLabel: categories.get(link.categoryId),
     } });
   } catch (error) { next(error); }
 };
@@ -245,11 +265,13 @@ exports.createFormLink = async (req, res, next) => {
 exports.resolveForm = async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
-    const link = await SalesFormLink.findOne({ key: req.params.key }).lean();
+    const code = projectBySlug.get(req.params.key.toLowerCase());
+    // Older links retain their original key in MongoDB.
+    const link = await SalesFormLink.findOne(code ? { _id: code } : { key: req.params.key }).lean();
     const owner = link && await User.findOne({
       _id: link.owner, isActive: true, role: { $in: [ROLES.MEDIA_SALES, ROLES.ADMIN, ROLES.SUPER_ADMIN] },
     }).select('department').lean();
-    if (!owner || !products.has(link._id) || !categories.has(link.categoryId)) {
+    if (!link || !products.has(link._id) || !categories.has(link.categoryId)) {
       return res.status(404).json({ error: 'This questionnaire is unavailable.' });
     }
     req.sharedForm = {
@@ -263,7 +285,9 @@ exports.resolveForm = async (req, res, next) => {
 exports.createQuery = async (req, res) => {
   try {
     const body = req.body || {};
-    const owner = req.sharedForm?.owner || req.user;
+    // Project links outlive individual staff accounts. Unassigned responses
+    // remain in the administrator's submissions list.
+    const owner = req.sharedForm ? req.sharedForm.owner : req.user;
     if (req.sharedForm) {
       body.project = req.sharedForm.project;
       body.projects = [body.project];
@@ -301,7 +325,7 @@ exports.createQuery = async (req, res) => {
     const images = files.length ? await uploadQueryImages(files) : [];
 
     const query = new SalesQuery({
-      department: owner.department,
+      department: owner?.department || 'media',
       project: primaryProject,
       projects: projects.length ? projects : [primaryProject],
       buyerCategory: body.buyerCategory,
@@ -330,12 +354,16 @@ exports.createQuery = async (req, res) => {
       onlineCollaboration: body.onlineCollaboration,
       answers: Array.isArray(answers) ? answers : [],
       notes: body.notes,
-      submittedBy: owner._id,
+      submittedBy: owner?._id,
       viaPublicForm: Boolean(req.sharedForm),
       submissionRef: randomUUID(),
     });
 
     await query.save({ writeConcern: { w: 'majority', j: true } });
+    if (req.sharedForm) {
+      await formReports.track(req.sharedForm.project.code, body, 'complete')
+        .catch(error => logger.warn({ err: error }, 'Unable to record form completion'));
+    }
     // A refresh failure must not invite a duplicate submission after a committed write.
     await invalidateSalesQueryCaches().catch(error => {
       logger.warn({ err: error }, 'Sales response saved but report refresh failed');
@@ -452,7 +480,7 @@ exports.listQuestions = async (req, res) => {
       const { project, categoryId } = req.sharedForm;
       filter.buyerCategoryId = { $in: [null, '', categoryId] };
       const questions = await SalesQuestion.find(filter).select('question options').sort({ order: 1, createdAt: 1 });
-      return res.json({ success: true, data: { project, categoryId, questions } });
+      return res.json({ success: true, data: { project, categoryId, questions, key: projectSlug(project.code) } });
     }
     const questions = await SalesQuestion.find(filter).sort({ projectCode: 1, order: 1, createdAt: 1 });
     return res.status(200).json({ success: true, data: { questions } });

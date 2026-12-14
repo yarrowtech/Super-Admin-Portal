@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import useSalesRevision from '../../hooks/useSalesRevision';
 import { useAuth } from '../../context/AuthContext';
 import { departmentApi } from '../../services/departments';
 import PortalHeader from '../common/PortalHeader';
 import SalesPortalLayout from './SalesPortalLayout';
+import FormManagement from './FormManagement';
 import { SubmissionDetailModal } from './salesSubmissionShared';
 import { formatDate, isVendorSubmission, projectDisplay } from './salesSubmissionUtils';
 
@@ -236,33 +236,54 @@ const EditSubmissionModal = ({ submission, saving, onClose, onSave }) => {
   );
 };
 
+const PAGE_SIZE = 50;
+const canEdit = (user, row) => user?.role === 'admin' ||
+  (!!row.submittedBy?._id && row.submittedBy._id === (user?._id || user?.id));
+
 const SalesSubmissionsPage = () => {
   const { token, user } = useAuth();
+  return (
+    <SalesPortalLayout activeId="submission">
+      <PortalHeader title="Form Management" icon="fact_check" user={user} />
+      <FormManagement token={token}>
+        {(project, days, revision) => <SubmissionList key={project + ':' + days} project={project} days={days}
+          token={token} user={user} revision={revision} />}
+      </FormManagement>
+    </SalesPortalLayout>
+  );
+};
+
+function SubmissionList({ project, days, token, user, revision }) {
   const [submissions, setSubmissions] = useState([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [viewItem, setViewItem] = useState(null);
   const [editItem, setEditItem] = useState(null);
 
-  const [revision] = useSalesRevision(token);
   useEffect(() => {
     if (!token) return undefined;
     let alive = true;
     setError('');
     departmentApi
-      .getSalesQueries(token, { mine: true, limit: 500 })
+      .getSalesQueries(token, { scope: 'all', page, limit: PAGE_SIZE, project, days })
       .then((response) => {
         if (!alive) return;
         const payload = response?.data?.data || response?.data || {};
         const rows = Array.isArray(payload.queries) ? payload.queries : [];
+        const count = payload.total ?? rows.length;
+        setTotal(count);
+        setPage(current => Math.min(current, Math.max(1, Math.ceil(count / PAGE_SIZE))));
         setSubmissions(rows);
         setViewItem(item => item && (rows.find(row => row._id === item._id) || null));
       })
-      .catch((err) => { if (alive) setError(err?.message || 'Failed to load your submissions.'); })
+      .catch((err) => { if (alive) setError(err?.message || 'Failed to load submissions.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [token, revision]);
+  }, [token, revision, page, project, days]);
 
   const handleSave = async (patch) => {
     if (!editItem) return;
@@ -283,8 +304,7 @@ const SalesSubmissionsPage = () => {
   };
 
   return (
-    <SalesPortalLayout activeId="submission">
-      <PortalHeader title="My Submissions" icon="fact_check" user={user} />
+    <>
 
       {error && (
         <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
@@ -294,9 +314,9 @@ const SalesSubmissionsPage = () => {
 
       <section className={cardClass}>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-black text-neutral-900 dark:text-neutral-100">Your submitted queries</h2>
+          <h2 className="text-base font-black text-neutral-900 dark:text-neutral-100">All Submissions</h2>
           <span className="rounded-full bg-[var(--portal-accent-soft)] px-3 py-1 text-xs font-bold text-[var(--portal-accent)]">
-            {submissions.length} total
+            {total} total
           </span>
         </div>
 
@@ -324,7 +344,7 @@ const SalesSubmissionsPage = () => {
             <span className="material-symbols-outlined mb-2 text-3xl text-neutral-400">fact_check</span>
             <p className="text-sm font-bold text-neutral-800 dark:text-neutral-100">No submissions yet</p>
             <p className="mt-1 max-w-sm text-xs text-neutral-500 dark:text-neutral-400">
-              Submit a questionnaire from the Query section for each buyer or vendor you visit. They'll all show up here.
+              Responses from the sales team and shared questionnaires will appear here.
             </p>
           </div>
         ) : (
@@ -342,6 +362,10 @@ const SalesSubmissionsPage = () => {
                   <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
                     {[projectDisplay(submission), submission.buyerCategory, formatDate(submission.createdAt)].filter(Boolean).join(' - ')}
                   </p>
+                  <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+                    {submission.viaPublicForm ? 'Public form' :
+                      [submission.submittedBy?.firstName, submission.submittedBy?.lastName].filter(Boolean).join(' ') || 'Sales team'}
+                  </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
@@ -351,6 +375,7 @@ const SalesSubmissionsPage = () => {
                   >
                     View
                   </button>
+                  {canEdit(user, submission) && (
                   <button
                     type="button"
                     onClick={() => setEditItem(submission)}
@@ -358,10 +383,20 @@ const SalesSubmissionsPage = () => {
                   >
                     Edit
                   </button>
+                  )}
                 </div>
               </div>
             ))}
           </div>
+        )}
+        {pages > 1 && (
+          <nav aria-label="Submission pages" className="mt-4 flex items-center justify-between text-sm">
+            <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={loading || page <= 1}
+              onClick={() => { setLoading(true); setPage(page - 1); }}>Previous</button>
+            <span>Page {page} of {pages}</span>
+            <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={loading || page >= pages}
+              onClick={() => { setLoading(true); setPage(page + 1); }}>Next</button>
+          </nav>
         )}
       </section>
 
@@ -374,8 +409,8 @@ const SalesSubmissionsPage = () => {
           onSave={handleSave}
         />
       )}
-    </SalesPortalLayout>
+    </>
   );
-};
+}
 
 export default SalesSubmissionsPage;

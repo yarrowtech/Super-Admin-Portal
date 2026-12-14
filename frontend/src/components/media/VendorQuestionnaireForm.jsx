@@ -220,7 +220,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
       images.forEach((img) => fd.append('images', img));
 
       const receipt = sharedForm
-        ? await departmentApi.submitPublicSalesForm(sharedForm.key, fd)
+        ? await departmentApi.submitPublicSalesForm(sharedForm.key, fd, sharedForm.visit)
         : await departmentApi.createSalesQuery(token, fd);
       clearDraft(draftKey);
       onSubmitted(receipt);

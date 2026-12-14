@@ -175,9 +175,12 @@ export const departmentApi = {
   getSalesDashboard: (token) => apiClient.get('/api/dept/sales/dashboard', token, { forceRefresh: true }),
   getSalesQueries: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/queries', params), token, { forceRefresh: true }),
   createSalesQuery: (token, formData) => apiClient.upload('/api/dept/sales/queries', formData, token),
+  salesFormReport: (token, filters) => apiClient.get(buildUrl('/api/dept/sales/form-report', filters), token, { forceRefresh: true }),
+  salesFormVisit: (key, visit, stage) => apiClient.activity(`/api/dept/sales/forms/${encodeURIComponent(key)}/visits`, { ...visit, stage }),
   createSalesFormLink: (token, selection) => apiClient.post('/api/dept/sales/forms', selection, token),
-  getPublicSalesForm: (key) => apiClient.get(`/api/dept/sales/forms/${encodeURIComponent(key)}`),
-  submitPublicSalesForm: async (key, data) => {
+  getPublicSalesForm: (key, signal) => apiClient.get(`/api/dept/sales/forms/${encodeURIComponent(key)}`, null, { forceRefresh: true, signal }),
+  submitPublicSalesForm: async (key, data, visit) => {
+    for (const [name, value] of Object.entries(visit || {})) data.set(name, value);
     const result = await apiClient.upload(`/api/dept/sales/forms/${encodeURIComponent(key)}`, data);
     if (!result?.success || !result.data?.submissionRef) {
       throw new Error('Unable to confirm the submission. Check with the sender before submitting again.');

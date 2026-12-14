@@ -14,7 +14,7 @@ export const SALES_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', description: 'Sales command view' },
   { id: 'project-overview', label: 'Project Overview', icon: 'folder_copy', description: 'Read-only project visibility' },
   { id: 'query', label: 'Query', icon: 'quiz', description: 'Field buyer questionnaire' },
-  { id: 'submission', label: 'Submission', icon: 'fact_check', description: 'Your submitted queries' },
+  { id: 'submission', label: 'Form Management', icon: 'fact_check', description: 'Submissions and analytics' },
   { id: 'tasks', label: 'Tasks', icon: 'task', description: 'Your assigned tasks' },
   { id: 'attendance', label: 'Attendance', icon: 'calendar_month', description: 'Your attendance history' },
   { id: 'team', label: 'Team', icon: 'group', description: 'Sales department directory' },

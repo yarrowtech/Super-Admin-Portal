@@ -22,6 +22,15 @@ test('public questionnaires keep their product, category and sales owner', async
   await User.collection.insertOne(teammate);
   const app = express();
   app.use(express.json());
+  app.get('/report', sales.formReport);
+  app.get('/team', (req, res) => {
+    req.user = teammate;
+    return sales.listQueries(req, res);
+  });
+  app.put('/team/:id', (req, res) => {
+    req.user = teammate;
+    return sales.updateQuery(req, res);
+  });
   app.post('/create', (req, res, next) => {
     req.user = req.body.teammate ? teammate : owner;
     return sales.createFormLink(req, res, next);
@@ -36,14 +45,18 @@ test('public questionnaires keep their product, category and sales owner', async
   t.after(() => registerSocket(null));
   assert.equal((await fetch(base + '/forms/unknown')).status, 404);
   const keys = new Set();
-  for (const [projectCode, categoryId, label] of [['ERMS', 'vendor', 'Vendor'], ['EEC', 'store-owner', 'Store Owner']]) {
+  for (const [projectCode, categoryId, label, slug] of [
+    ['ERMS', 'vendor', 'Vendor', 'erms'],
+    ['EEC', 'store-owner', 'Store Owner', 'edifyeight'],
+    ['BETTERPASS', 'vendor', 'Vendor', 'better-pass'],
+  ]) {
     const create = async (other = false) => (await fetch(base + '/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ projectCode, categoryId: other ? 'retailer' : categoryId, teammate: other }),
     })).json();
     const results = await Promise.all(Array.from({ length: 6 }, () => create()));
     const key = results[0].data.key;
-    assert.match(key, /^[A-Za-z0-9_-]{8}$/);
+    assert.equal(key, slug);
     assert.ok(results.every(result => result.data.key === key));
     assert.equal(keys.has(key), false);
     keys.add(key);
@@ -52,6 +65,7 @@ test('public questionnaires keep their product, category and sales owner', async
     const url = base + '/forms/' + key;
     const { data } = await (await fetch(url)).json();
     assert.equal(data.project.code, projectCode);
+    assert.equal(data.key, slug);
     assert.equal(data.categoryId, categoryId);
     assert.ok(data.questions.length);
     assert.equal(data.owner, undefined);
@@ -87,4 +101,55 @@ test('public questionnaires keep their product, category and sales owner', async
       fail.mock.restore();
     }
   }
+  const links = require('../models/department/SalesFormLink');
+  await links.updateOne({ _id: 'ERMS' }, { $set: { key: 'aB3kP9xQ' } });
+  for (const path of ['aB3kP9xQ', 'erms']) {
+    const { data } = await (await fetch(base + '/forms/' + path)).json();
+    assert.equal(data.key, 'erms');
+  }
+  await User.collection.updateOne({ _id: owner._id }, { $set: { isActive: false } });
+  const url = base + '/forms/erms';
+  assert.equal((await fetch(url)).status, 200);
+  const response = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ buyerName: 'New buyer' }),
+  });
+  assert.equal(response.status, 201);
+  const { data } = await response.json();
+  const record = await SalesQuery.findOne({ submissionRef: data.submissionRef });
+  assert.equal(record.project.code, 'ERMS');
+  assert.equal(record.submittedBy, undefined);
+  const visit = {
+    visitId: require('node:crypto').randomUUID(), sessionId: require('node:crypto').randomUUID(), device: 'Mobile',
+  };
+  const send = (path, data) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  for (const stage of ['open', 'open', 'start']) {
+    assert.equal((await send(url + '/visits', { ...visit, stage })).status, 204);
+  }
+  assert.equal((await send(url + '/visits', { ...visit, stage: 'complete' })).status, 400);
+  assert.equal((await send(url, { ...visit, buyerName: 'Tracked buyer' })).status, 201);
+  assert.equal((await send(url + '/visits', { ...visit, visitId: require('node:crypto').randomUUID(), stage: 'open' })).status, 204);
+  const report = (await (await fetch(base + '/report?project=ERMS&days=7')).json()).data;
+  assert.equal(report.sessions, 1);
+  assert.equal(report.forms.length, 1);
+  const form = report.forms[0];
+  assert.deepEqual([form.views, form.starts, form.completions, form.total, form.shared], [2, 1, 1, 3, 3]);
+  assert.equal(report.devices[0]._id, 'Mobile');
+  assert.equal(report.daily[0].views, 2);
+  assert.ok(report.activity.some(item => item.action === 'Started'));
+  const own = await SalesQuery.create({ buyerName: 'Team buyer', submittedBy: teammate._id });
+  const list = async params => (await (await fetch(base + '/team?' + params)).json()).data;
+  const first = await list('scope=all&page=1&limit=3');
+  const second = await list('scope=all&page=2&limit=3');
+  assert.equal(first.total, 6);
+  const rows = [...first.queries, ...second.queries];
+  assert.equal(new Set(rows.map(row => row._id)).size, 6);
+  assert.ok(rows.some(row => row._id === String(record._id)));
+  const other = rows.find(row => row.submittedBy?._id === String(owner._id));
+  assert.ok(other);
+  assert.deepEqual((await list('mine=true')).queries.map(row => row._id), [String(own._id)]);
+  const edit = await fetch(base + '/team/' + other._id, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ buyerName: 'Changed' }),
+  });
+  assert.equal(edit.status, 404);
 });

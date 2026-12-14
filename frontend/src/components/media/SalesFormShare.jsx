@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { departmentApi } from '../../services/departments';
 
+const previewOnly = window.location.protocol !== 'https:' ||
+  ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
 export default function SalesFormShare({ project, category, token }) {
   const [url, setUrl] = useState('');
   const [linkCategory, setLinkCategory] = useState('');
@@ -11,18 +14,27 @@ export default function SalesFormShare({ project, category, token }) {
     setBusy(true);
     setMessage('');
     try {
-      let link = url;
-      if (!link) {
-        const result = await departmentApi.createSalesFormLink(token, {
-          projectCode: project.code, categoryId: category.id,
-        });
-        link = new URL('/f/' + result.data.key, window.location.origin).href;
-        setUrl(link);
-        setLinkCategory(result.data.categoryLabel);
-        if (result.data.categoryId !== category.id) {
-          setMessage(`This project already has a ${result.data.categoryLabel} form. Copy again to share that form.`);
-          return;
-        }
+      const result = await departmentApi.createSalesFormLink(token, {
+        projectCode: project.code, categoryId: category.id,
+      });
+      const { key, categoryId, categoryLabel } = result.data;
+      const link = new URL('/f/' + key, window.location.origin).href;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
+      const { data } = await departmentApi.getPublicSalesForm(key, controller.signal)
+        .finally(() => clearTimeout(timeout));
+      if (data.project?.code !== project.code || data.categoryId !== categoryId || !data.questions?.length) {
+        throw new Error('This form is not ready to share. Check its project and questions.');
+      }
+      setUrl(link);
+      setLinkCategory(categoryLabel);
+      if (previewOnly) {
+        setMessage('Local preview only. Open Sales Query on the public HTTPS portal to copy a link for customers.');
+        return;
+      }
+      if (categoryId !== category.id && (!url || linkCategory !== categoryLabel)) {
+        setMessage(`This project already has a ${categoryLabel} form. Copy again to share that form.`);
+        return;
       }
       try {
         await navigator.clipboard.writeText(link);
@@ -31,6 +43,7 @@ export default function SalesFormShare({ project, category, token }) {
         setMessage('Select the link below and copy it manually.');
       }
     } catch (error) {
+      setUrl('');
       setMessage(error.message || 'Could not create the link. Try again.');
     } finally {
       setBusy(false);
@@ -46,9 +59,15 @@ export default function SalesFormShare({ project, category, token }) {
         </div>
         <button type="button" disabled={busy} onClick={copyLink}
           className="flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">
-          <span className="material-symbols-outlined text-lg">link</span>{busy ? 'Preparing…' : 'Copy form link'}
+          <span className="material-symbols-outlined text-lg">link</span>{busy ? 'Checking…' : previewOnly ? 'Check local form' : 'Copy form link'}
         </button>
       </div>
+      {previewOnly && (
+        <a className="text-sm font-semibold text-teal-800 underline dark:text-teal-100"
+          href="https://superadminportal.yarrowtech.in/sales/query" target="_blank" rel="noreferrer">
+          Open the public Sales Portal to share with customers
+        </a>
+      )}
       <p role="status" className="text-xs font-semibold text-teal-900 dark:text-teal-100">{message}</p>
       {url && (
         <div className="mt-3 flex items-center gap-3">

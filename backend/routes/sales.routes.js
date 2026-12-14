@@ -7,6 +7,8 @@ const { ROLES } = require('../config/roles');
 const rateLimit = require('express-rate-limit');
 
 router.get('/forms/:key', salesController.resolveForm, salesController.listQuestions);
+router.post('/forms/:key/visits', rateLimit({ windowMs: 60000, limit: 120 }),
+  salesController.resolveForm, require('../services/salesFormReports').recordVisit);
 router.post('/forms/:key', rateLimit({ windowMs: 60000, limit: 10 }),
   salesController.resolveForm, uploadJpegImages('images', 8), salesController.createQuery);
 
@@ -15,6 +17,7 @@ router.use(authorize(ROLES.MEDIA_SALES, ROLES.ADMIN));
 router.use(authorizePortalAccess('media'));
 
 router.get('/dashboard', salesController.getDashboard);
+router.get('/form-report', salesController.formReport);
 router.post('/forms', salesController.createFormLink);
 router.get('/queries', salesController.listQueries);
 router.post('/queries', uploadJpegImages('images', 8), salesController.createQuery);

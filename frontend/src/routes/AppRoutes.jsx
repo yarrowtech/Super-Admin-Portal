@@ -369,7 +369,7 @@ export default function AppRoutes() {
         </div>
       }>
       <Routes>
-        <Route path="/sales/form/:formKey" element={<PublicSalesForm />} />
+        <Route path="/f/:formKey" element={<PublicSalesForm />} />
         <Route path="/access-denied" element={user ? <AccessDenied /> : <Navigate to="/login" replace />} />
         <Route
           path="/login"

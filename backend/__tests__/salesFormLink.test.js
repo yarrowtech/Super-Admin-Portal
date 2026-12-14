@@ -18,10 +18,12 @@ test('public questionnaires keep their product, category and sales owner', async
   await mongoose.connect(db.getUri());
   const owner = { _id: new mongoose.Types.ObjectId(), isActive: true, role: 'media_sales', department: 'media' };
   await User.collection.insertOne(owner);
+  const teammate = { ...owner, _id: new mongoose.Types.ObjectId() };
+  await User.collection.insertOne(teammate);
   const app = express();
   app.use(express.json());
   app.post('/create', (req, res, next) => {
-    req.user = owner;
+    req.user = req.body.teammate ? teammate : owner;
     return sales.createFormLink(req, res, next);
   });
   app.use(routes);
@@ -33,13 +35,19 @@ test('public questionnaires keep their product, category and sales owner', async
   registerSocket({ to: room => ({ emit: (...args) => events.push([room, ...args]) }) });
   t.after(() => registerSocket(null));
   assert.equal((await fetch(base + '/forms/unknown')).status, 404);
+  const keys = new Set();
   for (const [projectCode, categoryId, label] of [['ERMS', 'vendor', 'Vendor'], ['EEC', 'store-owner', 'Store Owner']]) {
-    const create = async () => (await fetch(base + '/create', {
+    const create = async (other = false) => (await fetch(base + '/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectCode, categoryId }),
+      body: JSON.stringify({ projectCode, categoryId: other ? 'retailer' : categoryId, teammate: other }),
     })).json();
-    const { data: { key } } = await create();
-    assert.ok(key);
+    const results = await Promise.all(Array.from({ length: 6 }, () => create()));
+    const key = results[0].data.key;
+    assert.match(key, /^[A-Za-z0-9_-]{8}$/);
+    assert.ok(results.every(result => result.data.key === key));
+    assert.equal(keys.has(key), false);
+    keys.add(key);
+    assert.deepEqual((await create(true)).data, { key, categoryId, categoryLabel: label });
     assert.equal((await create()).data.key, key);
     const url = base + '/forms/' + key;
     const { data } = await (await fetch(url)).json();

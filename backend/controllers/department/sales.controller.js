@@ -235,10 +235,10 @@ exports.createFormLink = async (req, res, next) => {
     if (!products.has(projectCode) || !categories.has(categoryId)) {
       return res.status(400).json({ error: 'Select a valid product and buyer category.' });
     }
-    const selection = { owner: req.user._id, projectCode, categoryId };
-    const link = await SalesFormLink.findOneAndUpdate(selection, { $setOnInsert: selection },
-      { upsert: true, new: true, setDefaultsOnInsert: true });
-    res.json({ success: true, data: { key: link.key } });
+    const link = await SalesFormLink.forProject(projectCode, req.user._id, categoryId);
+    res.json({ success: true, data: {
+      key: link.key, categoryId: link.categoryId, categoryLabel: categories.get(link.categoryId),
+    } });
   } catch (error) { next(error); }
 };
 
@@ -249,12 +249,12 @@ exports.resolveForm = async (req, res, next) => {
     const owner = link && await User.findOne({
       _id: link.owner, isActive: true, role: { $in: [ROLES.MEDIA_SALES, ROLES.ADMIN, ROLES.SUPER_ADMIN] },
     }).select('department').lean();
-    if (!owner || !products.has(link.projectCode) || !categories.has(link.categoryId)) {
+    if (!owner || !products.has(link._id) || !categories.has(link.categoryId)) {
       return res.status(404).json({ error: 'This questionnaire is unavailable.' });
     }
     req.sharedForm = {
       owner, categoryId: link.categoryId,
-      project: { code: link.projectCode, name: products.get(link.projectCode) },
+      project: { code: link._id, name: products.get(link._id) },
     };
     next();
   } catch (error) { next(error); }

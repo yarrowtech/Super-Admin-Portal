@@ -3,6 +3,7 @@ import { departmentApi } from '../../services/departments';
 
 export default function SalesFormShare({ project, category, token }) {
   const [url, setUrl] = useState('');
+  const [linkCategory, setLinkCategory] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -15,8 +16,13 @@ export default function SalesFormShare({ project, category, token }) {
         const result = await departmentApi.createSalesFormLink(token, {
           projectCode: project.code, categoryId: category.id,
         });
-        link = new URL('/sales/form/' + result.data.key, window.location.origin).href;
+        link = new URL('/f/' + result.data.key, window.location.origin).href;
         setUrl(link);
+        setLinkCategory(result.data.categoryLabel);
+        if (result.data.categoryId !== category.id) {
+          setMessage(`This project already has a ${result.data.categoryLabel} form. Copy again to share that form.`);
+          return;
+        }
       }
       try {
         await navigator.clipboard.writeText(link);
@@ -36,7 +42,7 @@ export default function SalesFormShare({ project, category, token }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-teal-950 dark:text-teal-100">Share questionnaire</h3>
-          <p className="text-xs text-teal-800 dark:text-teal-200">Anyone with the link can submit for {project.name} · {category.label} without signing in.</p>
+          <p className="text-xs text-teal-800 dark:text-teal-200">{project.name} · {linkCategory || category.label}. One public link per project. The first creator receives submissions.</p>
         </div>
         <button type="button" disabled={busy} onClick={copyLink}
           className="flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">

@@ -1,0 +1,46 @@
+.sales-questionnaire {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #1e293b;
+  --sales-border: #cbd5e1;
+  --sales-selected: #ccfbf1;
+  --sales-teal: #115e59;
+}
+.dark .sales-questionnaire {
+  color: #e5e7eb;
+  --sales-border: #525252;
+  --sales-selected: #134e4a;
+  --sales-teal: #99f6e4;
+}
+.sales-questionnaire :is(.text-xs, .text-\[11px\], .text-\[10px\]):not(.material-symbols-outlined) {
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.sales-questionnaire .font-black { font-weight: 700; }
+.sales-questionnaire :is(label, .text-xs.font-bold) { font-weight: 600; }
+.sales-questionnaire :is(input, textarea, select) { font-size: 1rem; line-height: 1.5; }
+.sales-questionnaire :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+.sales-questionnaire .sales-choice {
+  border: 1px solid var(--sales-border);
+  border-radius: .65rem;
+  padding: .625rem 1rem;
+  font-size: .9375rem;
+  font-weight: 500;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  transition: background-color .15s, border-color .15s;
+}
+.sales-questionnaire .sales-choice:hover { border-color: #0d9488; }
+.sales-questionnaire .sales-choice[aria-pressed="true"] {
+  color: var(--sales-teal);
+  background: var(--sales-selected);
+  border-color: #0d9488;
+  font-weight: 650;
+}
+@media (max-width: 600px) {
+  .sales-questionnaire .sales-stage { font-size: .69rem; max-width: 6rem; text-align: center; }
+  .sales-questionnaire .sales-choice { padding: .55rem .75rem; }
+}

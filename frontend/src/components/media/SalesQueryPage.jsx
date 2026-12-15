@@ -42,7 +42,7 @@ const StepKicker = ({ step, title, accent }) => (
     >
       {step}
     </span>
-    <p className="text-sm font-bold text-neutral-800 dark:text-neutral-100">{title}</p>
+    <h2 className="text-lg font-bold leading-6 text-neutral-800 dark:text-neutral-100">{title}</h2>
   </div>
 );
 
@@ -83,7 +83,7 @@ const StageStepper = ({ activeStage, progress = 0 }) => (
                 {done ? <span className="material-symbols-outlined text-base">check</span> : stage.id}
               </div>
             )}
-            <span className={`text-[10px] font-bold uppercase tracking-wide ${active || done ? 'text-[var(--portal-accent)]' : 'text-neutral-400 dark:text-neutral-500'}`}>
+            <span className={`sales-stage text-xs font-semibold ${active || done ? 'text-[var(--portal-accent)]' : 'text-neutral-500 dark:text-neutral-400'}`}>
               {stage.label}
             </span>
           </div>
@@ -225,11 +225,11 @@ const SalesQueryPage = () => {
     <SalesPortalLayout activeId="query">
       <PortalHeader title="Sales Query" icon="quiz" user={user} />
 
-      <div className="mb-4">
+      <div className="sales-questionnaire mb-4">
         <LastSubmissionCard submission={queries[0]} loading={loadingQueries} onView={setViewItem} />
       </div>
 
-      <section className={`${cardClass} overflow-hidden`}>
+      <section className={`sales-questionnaire ${cardClass}`}>
         <div className="h-[3px] w-full bg-[var(--portal-accent)]" />
         <div className="p-4 sm:p-5">
         {submitted ? (
@@ -254,8 +254,8 @@ const SalesQueryPage = () => {
           <div className="space-y-6">
             <StageStepper activeStage={activeStage} progress={formProgress} />
             <div>
-              <StepKicker step="1" title="Select a product name" />
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <StepKicker step="1" title="Select a product" />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {CANONICAL_PROJECTS.map((item) => {
                   const active = projects.some((project) => project.code === item.code);
                   return (
@@ -263,6 +263,7 @@ const SalesQueryPage = () => {
                       key={item.code}
                       type="button"
                       onClick={() => toggleProject(item)}
+                      aria-pressed={active}
                       className={`group relative flex items-center gap-3 rounded-xl border p-4 text-left transition-all duration-150 ${
                         active
                           ? 'border-[var(--portal-accent)] bg-[var(--portal-accent-soft)] shadow-sm'
@@ -277,8 +278,7 @@ const SalesQueryPage = () => {
                         <span className="material-symbols-outlined text-[20px]">{PROJECT_ICONS[item.code] || 'inventory_2'}</span>
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-neutral-900 dark:text-neutral-100">{item.name}</p>
-                        <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-neutral-400">{item.code}</p>
+                        <p className="break-words pr-3 text-base font-semibold text-neutral-900 dark:text-neutral-100">{item.name}</p>
                       </div>
                       {active && (
                         <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-[18px] text-[var(--portal-accent)]">check_circle</span>
@@ -299,7 +299,7 @@ const SalesQueryPage = () => {
                     </>
                   }
                 />
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {BUYER_CATEGORIES.map((item) => {
                     const active = category?.id === item.id;
                     return (
@@ -307,6 +307,7 @@ const SalesQueryPage = () => {
                         key={item.id}
                         type="button"
                         onClick={() => selectCategory(item)}
+                        aria-pressed={active}
                         className={`flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition-all duration-150 ${
                           active
                             ? 'border-[var(--portal-accent)] bg-[var(--portal-accent-soft)] shadow-sm'
@@ -320,7 +321,7 @@ const SalesQueryPage = () => {
                         >
                           <span className="material-symbols-outlined text-[22px]">{item.icon}</span>
                         </span>
-                        <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100">{item.label}</span>
+                        <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{item.label}</span>
                       </button>
                     );
                   })}

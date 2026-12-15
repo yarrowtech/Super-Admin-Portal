@@ -36,7 +36,7 @@ async function recordVisit(req, res, next) {
 const count = field => ({ $sum: { $cond: ['$' + field, 1, 0] } });
 const actor = user => [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Sales team';
 
-async function report({ project, days }, products, categories, projectSlug) {
+async function report({ project, days }, products, categories, projectSlug, user, admin) {
   const since = getSince(days);
   const visits = since ? { opened: { $gte: since } } : {};
   const submissions = since ? { createdAt: { $gte: since } } : {};
@@ -72,6 +72,8 @@ async function report({ project, days }, products, categories, projectSlug) {
       code, name: products.get(code) || code || 'Unassigned',
       key: link && products.has(code) ? projectSlug(code) : null,
       category: categories.get(link?.categoryId),
+      categoryId: link?.categoryId,
+      canEdit: Boolean(link && (admin || (user?._id && String(link.owner?._id) === String(user._id)))),
       owner: link?.owner?.isActive ? actor(link.owner) : 'Unassigned',
       total: response?.total || 0, shared: response?.shared || 0, latest: response?.latest,
       views: traffic?.views || 0, starts: traffic?.starts || 0, completions: traffic?.completions || 0,

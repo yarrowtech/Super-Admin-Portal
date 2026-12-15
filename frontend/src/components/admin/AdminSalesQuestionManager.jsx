@@ -2,10 +2,66 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { departmentApi } from '../../services/departments';
 import { CANONICAL_PROJECTS } from '../../config/projectNames';
 import { useConfirmDialog } from '../../context/ConfirmDialogContext';
+import { PRODUCT_CATEGORY_GROUPS } from '../media/productCategoryOptions';
+
+const sections = { general: 'General information', products: 'Product & Quality', commercial: 'Commercial details',
+  brand: 'Brand & Collaboration', assessment: 'Sales Assessment' };
+
+function ProductEditor({ groups, onSave }) {
+  const { confirm } = useConfirmDialog();
+  const [index, setIndex] = useState(null);
+  const [label, setLabel] = useState('');
+  const [choices, setChoices] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const edit = i => {
+    setIndex(i);
+    setError('');
+    setLabel(groups[i]?.label || '');
+    setChoices(groups[i]?.subcategories.join('\n') || '');
+  };
+  const save = async next => {
+    setBusy(true);
+    setError('');
+    try { await onSave(next); setIndex(null); }
+    catch (err) { setError(err.message || 'Could not save the product groups.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <details className="mb-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-700">
+      <summary className="cursor-pointer font-semibold">Product &amp; Quality · {groups.length} groups</summary>
+      <p className="my-3 text-sm">Each group includes Others automatically.</p>
+      {error && <p role="alert" className="text-rose-600">{error}</p>}
+      {index === null ? <>
+        {groups.map((group, i) => <div key={group.label} className="flex flex-wrap items-center gap-3 border-b border-neutral-200 py-3 text-sm dark:border-neutral-700">
+          <span className="flex-1">{group.label} ({group.subcategories.length})</span>
+          <button type="button" disabled={busy} onClick={() => edit(i)} className="font-semibold text-teal-700 dark:text-teal-300">Edit</button>
+          <button type="button" disabled={busy} className="text-rose-600" onClick={async () => {
+            if (await confirm({ title: 'Delete ' + group.label + '?', message: 'Past responses will be kept.', confirmLabel: 'Delete', tone: 'danger' })) {
+              save(groups.filter((_, j) => i !== j));
+            }
+          }}>Delete</button>
+        </div>)}
+        <button type="button" disabled={busy} onClick={() => edit(groups.length)} className="mt-3 font-semibold text-teal-700 dark:text-teal-300">+ Add product group</button>
+      </> : <div className="space-y-3">
+        <input aria-label="Group name" placeholder="Group name" className="w-full rounded-lg border bg-transparent p-3" value={label} onChange={e => setLabel(e.target.value)} />
+        <textarea aria-label="Products, one per line" placeholder="One product per line" className="w-full rounded-lg border bg-transparent p-3" rows={7}
+          value={choices} onChange={e => setChoices(e.target.value)} />
+        <button type="button" disabled={busy} className="mr-3" onClick={() => setIndex(null)}>Cancel</button>
+        <button type="button" disabled={busy || !label.trim()} className="rounded-lg bg-teal-700 px-4 py-2 text-white" onClick={() => {
+          const next = [...groups];
+          next[index] = { label, subcategories: choices.split('\n') };
+          save(next);
+        }}>Save group</button>
+      </div>}
+    </details>
+  );
+}
 
 const emptyDraft = () => ({ question: '', options: ['', ''] });
 
-const QuestionEditor = ({ initial, onSave, onCancel, saving }) => {
+const QuestionEditor = ({ initial, onSave, onCancel, saving, projectCode }) => {
+  const [section, setSection] = useState(initial.section || 'assessment');
   const [question, setQuestion] = useState(initial.question);
   const [options, setOptions] = useState(initial.options.length ? [...initial.options] : ['', '']);
 
@@ -13,11 +69,19 @@ const QuestionEditor = ({ initial, onSave, onCancel, saving }) => {
   const addOption = () => setOptions((prev) => [...prev, '']);
   const removeOption = (idx) => setOptions((prev) => prev.filter((_, i) => i !== idx));
 
-  const cleanedOptions = options.map((o) => o.trim()).filter(Boolean);
+  const automaticOthers = ['products', 'assessment'].includes(section);
+  const cleanedOptions = [...new Set(options.map(o => o.trim()).filter(o => o && !(automaticOthers && /^others?$/i.test(o))))];
   const canSave = question.trim();
 
   return (
     <div className="rounded-xl border border-teal-300 bg-teal-50/40 p-3 dark:border-teal-700 dark:bg-teal-900/10">
+      <label className="mb-3 block text-sm font-semibold">Section
+        <select value={section} onChange={e => setSection(e.target.value)} className="ml-2 rounded-lg border p-2 dark:bg-neutral-900">
+          {Object.entries(sections).filter(([key]) => projectCode === 'ERMS' || ['general', 'assessment'].includes(key))
+            .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>
+      <p className="mb-3 text-sm">Leave the options blank for a written response. {automaticOthers && 'Others is included automatically.'}</p>
       <input
         type="text"
         value={question}
@@ -65,7 +129,7 @@ const QuestionEditor = ({ initial, onSave, onCancel, saving }) => {
         <button
           type="button"
           disabled={!canSave || saving}
-          onClick={() => onSave({ question: question.trim(), options: cleanedOptions })}
+          onClick={() => onSave({ question: question.trim(), options: cleanedOptions, section })}
           className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Save'}
@@ -75,9 +139,10 @@ const QuestionEditor = ({ initial, onSave, onCancel, saving }) => {
   );
 };
 
-const AdminSalesQuestionManager = ({ token }) => {
+const AdminSalesQuestionManager = ({ token, fixedProject, onChanged }) => {
+  const [groups, setGroups] = useState(PRODUCT_CATEGORY_GROUPS);
   const { confirm } = useConfirmDialog();
-  const [activeProject, setActiveProject] = useState(CANONICAL_PROJECTS[0]);
+  const [activeProject, setActiveProject] = useState(fixedProject || CANONICAL_PROJECTS[0]);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -97,6 +162,7 @@ const AdminSalesQuestionManager = ({ token }) => {
       });
       const payload = response?.data?.data || response?.data || {};
       setQuestions(Array.isArray(payload.questions) ? payload.questions : []);
+      setGroups(payload.productGroups ?? PRODUCT_CATEGORY_GROUPS);
     } catch (err) {
       setError(err?.message || 'Failed to load questions.');
     } finally {
@@ -116,6 +182,7 @@ const AdminSalesQuestionManager = ({ token }) => {
     setSavingId(id);
     try {
       await departmentApi.updateSalesQuestion(token, id, patch);
+      onChanged?.();
       setEditingId(null);
       await fetchQuestions();
     } catch (err) {
@@ -134,6 +201,7 @@ const AdminSalesQuestionManager = ({ token }) => {
         projectName: activeProject.name,
       });
       setAddingNew(false);
+      onChanged?.();
       await fetchQuestions();
     } catch (err) {
       setError(err?.message || 'Failed to create question.');
@@ -153,6 +221,7 @@ const AdminSalesQuestionManager = ({ token }) => {
     setDeletingId(id);
     try {
       await departmentApi.deleteSalesQuestion(token, id);
+      onChanged?.();
       setQuestions((prev) => prev.filter((q) => q._id !== id));
     } catch (err) {
       setError(err?.message || 'Failed to delete question.');
@@ -175,6 +244,7 @@ const AdminSalesQuestionManager = ({ token }) => {
         departmentApi.updateSalesQuestion(token, a._id, { order: b.order }),
         departmentApi.updateSalesQuestion(token, b._id, { order: a.order }),
       ]);
+      onChanged?.();
     } catch (err) {
       setError(err?.message || 'Failed to reorder questions.');
       fetchQuestions();
@@ -182,8 +252,8 @@ const AdminSalesQuestionManager = ({ token }) => {
   };
 
   return (
-    <div className="p-6">
-      <div className="mb-4">
+    <div className={fixedProject ? '' : 'p-6'}>
+      {!fixedProject && <div className="mb-4">
         <p className="mb-2 text-xs font-black uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Project</p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {CANONICAL_PROJECTS.map((project) => (
@@ -205,10 +275,10 @@ const AdminSalesQuestionManager = ({ token }) => {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-bold text-teal-800 dark:border-teal-800 dark:bg-teal-900/20 dark:text-teal-100">
-        Questions are global for the selected project and appear for every buyer category/selection in that project.
+        Question changes apply to every buyer category for this project. Previous responses keep their original questions and answers.
       </div>
 
       {error && (
@@ -217,10 +287,17 @@ const AdminSalesQuestionManager = ({ token }) => {
         </div>
       )}
 
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+      {!loading && activeProject.code === 'ERMS' && (
+        <ProductEditor groups={groups} onSave={async next => {
+          const result = await departmentApi.saveProductGroups(token, next);
+          setGroups(result.data.groups);
+          onChanged?.();
+        }} />
+      )}
+      <div className="rounded-2xl border border-neutral-200 bg-white p-3 shadow-sm sm:p-5 dark:border-neutral-700 dark:bg-neutral-900">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h3 className="text-sm font-black text-neutral-900 dark:text-neutral-100">
-            {activeProject.name} - Project Global Questionnaire
+            {activeProject.name} questionnaire
           </h3>
           {!addingNew && (
             <button
@@ -240,6 +317,7 @@ const AdminSalesQuestionManager = ({ token }) => {
             {addingNew && (
               <QuestionEditor
                 initial={emptyDraft()}
+                projectCode={activeProject.code}
                 saving={savingId === 'new'}
                 onCancel={() => setAddingNew(false)}
                 onSave={handleCreate}
@@ -250,15 +328,17 @@ const AdminSalesQuestionManager = ({ token }) => {
               editingId === q._id ? (
                 <QuestionEditor
                   key={q._id}
-                  initial={{ question: q.question, options: q.options }}
+                  initial={q}
+                  projectCode={activeProject.code}
                   saving={savingId === q._id}
                   onCancel={() => setEditingId(null)}
                   onSave={(patch) => handleUpdate(q._id, patch)}
                 />
               ) : (
-                <div key={q._id} className="flex items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+                <div key={q._id} className="flex flex-col items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 sm:flex-row dark:border-neutral-800">
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-neutral-800 dark:text-neutral-100">
+                    <p className="mb-1 text-xs font-semibold text-teal-700 dark:text-teal-300">{sections[q.section || 'assessment']}</p>
+                    <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-100">
                       {index + 1}. {q.question}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -282,7 +362,7 @@ const AdminSalesQuestionManager = ({ token }) => {
                       className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800">
                       <span className="material-symbols-outlined text-sm text-neutral-500">edit</span>
                     </button>
-                    <button type="button" onClick={() => handleDelete(q._id)} disabled={deletingId === q._id} title="Delete question"
+                    <button type="button" onClick={() => handleDelete(q._id)} disabled={deletingId === q._id || questions.length === 1} title="Delete question"
                       className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-rose-50 disabled:opacity-40 dark:hover:bg-rose-900/20">
                       <span className="material-symbols-outlined text-sm text-rose-500">delete</span>
                     </button>

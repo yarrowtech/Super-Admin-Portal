@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { departmentApi } from '../../services/departments';
-import { fallbackSalesAssessmentQuestions } from './salesAssessmentQuestions';
+import { useSalesQuestions, SectionQuestions, hasAnswer } from './SalesQuestions';
 import { loadDraft, clearDraft, useDraftAutosave, relativeSavedLabel } from './useDraftAutosave';
 import { INP, Field, SectionCard, DraftBadge, SubmitBar } from './salesFormUi';
 
@@ -16,8 +16,7 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
   const draft = useMemo(() => loadDraft(draftKey), [draftKey]);
 
   const [form, setForm] = useState(() => ({ ...emptyGenericForm, ...(draft?.value?.form || {}) }));
-  const [questions, setQuestions] = useState(() => sharedForm?.questions || []);
-  const [questionsLoading, setQuestionsLoading] = useState(!sharedForm);
+  const { questions, questionsLoading, editor } = useSalesQuestions(token, project, sharedForm);
   const [answers, setAnswers] = useState(() => draft?.value?.answers || {});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -25,35 +24,17 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
 
   const savedAt = useDraftAutosave(draftKey, { form, answers }, !submitting);
 
-  useEffect(() => {
-    let alive = true;
-    if (!token) return undefined;
-    setQuestionsLoading(true);
-    departmentApi
-      .getSalesQuestions(token, { projectCode: project.code })
-      .then((response) => {
-        const payload = response?.data?.data || response?.data || {};
-        const rows = Array.isArray(payload.questions) ? payload.questions : [];
-        if (alive) setQuestions(rows.length ? rows : fallbackSalesAssessmentQuestions());
-      })
-      .catch(() => {
-        if (alive) setQuestions(fallbackSalesAssessmentQuestions());
-      })
-      .finally(() => {
-        if (alive) setQuestionsLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [token, project.code]);
 
   const setField = (name, value) => setForm((prev) => ({ ...prev, [name]: value }));
 
   const answeredCount = useMemo(
-    () => Object.values(answers).filter((value) => String(value || '').trim()).length,
-    [answers]
+    () => questions.filter(q => hasAnswer(answers[q._id])).length,
+    [questions, answers]
   );
   const allAnswered = questions.length > 0 && answeredCount === questions.length;
+  const renderQuestions = section => (
+    <SectionQuestions section={section} questions={questions} answers={answers} setAnswers={setAnswers} />
+  );
   const canSubmit = allAnswered && form.buyerName.trim() && !submitting;
 
   const overallFillPct = useMemo(() => {
@@ -115,7 +96,8 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
   };
 
   return (
-    <div>
+    <div className="sales-questionnaire">
+      {editor}
       <div className="mb-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
@@ -169,6 +151,7 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
               <input type="text" className={INP} placeholder="State" value={form.state} onChange={(e) => setField('state', e.target.value)} />
             </Field>
           </div>
+          {renderQuestions('general')}
         </SectionCard>
 
         <SectionCard
@@ -180,45 +163,7 @@ const GenericQuestionForm = ({ token, project, projects = [], category, userId, 
           ) : questions.length === 0 ? (
             <p className="text-xs text-neutral-500 dark:text-neutral-400">No assessment questions configured yet.</p>
           ) : (
-            <div className="space-y-4">
-              {questions.map((q, index) => (
-                <div key={q._id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-                  <p className="mb-2 text-xs font-bold text-neutral-800 dark:text-neutral-100">
-                    {index + 1}. {q.question}
-                  </p>
-                  {q.options?.length ? (
-                    <div className="flex flex-wrap gap-2">
-                      {q.options.map((option) => {
-                        const active = answers[q._id] === option;
-                        return (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => setAnswers((prev) => ({ ...prev, [q._id]: option }))}
-                            className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-                              active
-                                ? 'border-transparent text-white'
-                                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300'
-                            }`}
-                            style={active ? { backgroundColor: SECTIONS.assessment.color } : {}}
-                          >
-                            {option}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <textarea
-                      rows={3}
-                      value={answers[q._id] || ''}
-                      onChange={(e) => setAnswers((prev) => ({ ...prev, [q._id]: e.target.value }))}
-                      placeholder="Enter remarks"
-                      className={`${INP} resize-none text-xs`}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
+            renderQuestions('assessment')
           )}
           <div className="mt-4 space-y-1.5">
             <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300">Additional Notes</label>

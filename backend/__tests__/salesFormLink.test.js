@@ -22,6 +22,17 @@ test('public questionnaires keep their product, category and sales owner', async
   await User.collection.insertOne(teammate);
   const app = express();
   app.use(express.json());
+  app.use('/manage', (req, res, next) => {
+    req.user = req.query.other ? teammate : owner;
+    next();
+  });
+  app.get('/manage/report', sales.formReport);
+  app.put('/manage/forms/:code', sales.updateForm);
+  app.put('/manage/product-groups', sales.updateProductGroups);
+  app.get('/manage/questions', sales.listQuestions);
+  app.post('/manage/questions', sales.createQuestion);
+  app.put('/manage/questions/:id', sales.updateQuestion);
+  app.delete('/manage/questions/:id', sales.deleteQuestion);
   app.get('/report', sales.formReport);
   app.get('/team', (req, res) => {
     req.user = teammate;
@@ -102,6 +113,49 @@ test('public questionnaires keep their product, category and sales owner', async
     }
   }
   const links = require('../models/department/SalesFormLink');
+  const manage = (method, path, body) => fetch(base + '/manage/' + path, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const readForm = async () => (await (await fetch(base + '/forms/erms')).json()).data;
+  const SalesQuestion = require('../models/department/SalesQuestion');
+  await SalesQuestion.create({ projectCode: 'ERMS', formType: 'generic', question: 'What is your average monthly sales turnover?' });
+  const initial = await readForm();
+  assert.ok(initial.questions.every(q => !q.question.includes('sales turnover')));
+  const editor = (await (await manage('GET', 'questions?projectCode=ERMS')).json()).data;
+  assert.equal(editor.canEdit, true);
+  assert.equal(editor.questions.length, initial.questions.length);
+  const catalog = { groups: [{ label: 'Footwear', subcategories: ['Sneakers', 'Others'] }] };
+  assert.equal((await manage('PUT', 'product-groups?other=1', catalog)).status, 403);
+  assert.equal((await manage('PUT', 'product-groups', catalog)).status, 200);
+  assert.deepEqual((await readForm()).productGroups, [{ label: 'Footwear', subcategories: ['Sneakers'] }]);
+  assert.equal((await manage('PUT', 'product-groups', { groups: [] })).status, 200);
+  assert.deepEqual((await readForm()).productGroups, []);
+  const questionPath = 'questions/' + initial.questions[0]._id;
+  const change = { question: 'What is your preferred delivery window?', options: ['Morning', 'Evening'] };
+  assert.equal((await manage('PUT', questionPath + '?other=1', change)).status, 403);
+  assert.equal((await manage('PUT', questionPath, { projectCode: 'EEC' })).status, 403);
+  assert.equal((await manage('PUT', questionPath, change)).status, 200);
+  const updated = await readForm();
+  assert.equal(updated.questions.length, initial.questions.length);
+  assert.equal(updated.questions[0].question, change.question);
+  assert.deepEqual(updated.questions[0].options, change.options);
+  const past = await SalesQuery.findOne({ 'project.code': 'ERMS' });
+  assert.equal(past.answers[0].question, initial.questions[0].question);
+  const added = await manage('POST', 'questions', { projectCode: 'ERMS', question: 'Delivery notes?', section: 'products' });
+  const addedId = (await added.json()).data.question._id;
+  assert.equal((await manage('PUT', 'questions/' + addedId, { order: -1 })).status, 200);
+  assert.equal((await readForm()).questions[0]._id, addedId);
+  assert.equal((await readForm()).questions[0].section, 'products');
+  assert.equal((await manage('DELETE', questionPath)).status, 200);
+  assert.equal((await readForm()).questions.length, initial.questions.length);
+  assert.equal((await manage('PUT', 'forms/ERMS?other=1', { categoryId: 'retailer' })).status, 403);
+  assert.equal((await manage('PUT', 'forms/ERMS', { categoryId: 'retailer' })).status, 200);
+  assert.equal((await readForm()).categoryId, 'retailer');
+  assert.equal((await readForm()).key, 'erms');
+  for (const other of [false, true]) {
+    const result = await manage('GET', 'report?project=ERMS' + (other ? '&other=1' : ''));
+    assert.equal((await result.json()).data.forms[0].canEdit, !other);
+  }
   await links.updateOne({ _id: 'ERMS' }, { $set: { key: 'aB3kP9xQ' } });
   for (const path of ['aB3kP9xQ', 'erms']) {
     const { data } = await (await fetch(base + '/forms/' + path)).json();

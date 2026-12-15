@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { departmentApi } from '../../services/departments';
-import { fallbackSalesAssessmentQuestions } from './salesAssessmentQuestions';
-import { PRODUCT_CATEGORY_GROUPS, formatProductCategorySelection } from './productCategoryOptions';
+import { useSalesQuestions, SectionQuestions, hasAnswer } from './SalesQuestions';
+import { formatProductCategorySelection } from './productCategoryOptions';
 import { loadDraft, clearDraft, useDraftAutosave, relativeSavedLabel } from './useDraftAutosave';
 import { INP, INP_ERROR, Field, FieldError, OptionPill, SectionCard, DraftBadge, SubmitBar } from './salesFormUi';
 
@@ -18,14 +18,14 @@ const PAYMENT_TERMS = [
   { term: 'PDC', discount: 15, icon: 'receipt_long', hint: 'Post-dated cheque' },
   { term: 'CREDIT 45 - 60 DAYS', discount: 5, icon: 'calendar_month', hint: 'Credit period of 45-60 days' },
 ];
-const BRAND_SECTIONS = ['CITI MART', 'RAPHAAA', 'NP', 'MIX'];
+const BRAND_SECTIONS = ['CITIMART', 'RAPHAAA'];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOTAL_REQUIRED_CHECKS = 9;
 
 const emptyVendorForm = {
   businessName: '', buyerName: '', gstNumber: '', email: '', location: '', city: '', state: '', website: '',
-  productCategories: [],
+  productCategories: [], otherProducts: {},
   moq: '', priceRange: '', leadTime: '', paymentTerms: '', paymentDiscount: '',
   brandSection: [], onlineCollaboration: '', notes: '',
 };
@@ -37,6 +37,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   const [form, setForm] = useState(() => {
     const merged = { ...emptyVendorForm, ...(draft?.value?.form || {}) };
     if (!Array.isArray(merged.brandSection)) merged.brandSection = merged.brandSection ? [merged.brandSection] : [];
+    merged.brandSection = merged.brandSection.map(b => b === 'CITI MART' ? 'CITIMART' : b).filter(b => BRAND_SECTIONS.includes(b));
     return merged;
   });
   const [openProductCategories, setOpenProductCategories] = useState([]);
@@ -44,8 +45,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   const [brandNames, setBrandNames] = useState(() => draft?.value?.brandNames?.length ? draft.value.brandNames : ['']);
   const [images, setImages] = useState([]);
   const [previews, setPreviews] = useState([]);
-  const [questions, setQuestions] = useState(() => sharedForm?.questions || []);
-  const [questionsLoading, setQuestionsLoading] = useState(!sharedForm);
+  const { questions, questionsLoading, editor, productGroups } = useSalesQuestions(token, project, sharedForm);
   const [answers, setAnswers] = useState(() => draft?.value?.answers || {});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -54,27 +54,6 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
 
   const savedAt = useDraftAutosave(draftKey, { form, phones, brandNames, answers }, !submitting);
 
-  useEffect(() => {
-    let alive = true;
-    if (!token) return undefined;
-    setQuestionsLoading(true);
-    departmentApi
-      .getSalesQuestions(token, { projectCode: project.code })
-      .then((response) => {
-        const payload = response?.data?.data || response?.data || {};
-        const rows = Array.isArray(payload.questions) ? payload.questions : [];
-        if (alive) setQuestions(rows.length ? rows : fallbackSalesAssessmentQuestions());
-      })
-      .catch(() => {
-        if (alive) setQuestions(fallbackSalesAssessmentQuestions());
-      })
-      .finally(() => {
-        if (alive) setQuestionsLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [token, project.code]);
 
   const setField = (name, value) => setForm((prev) => ({ ...prev, [name]: value }));
 
@@ -124,10 +103,13 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   };
 
   const answeredCount = useMemo(
-    () => Object.values(answers).filter((value) => String(value || '').trim()).length,
-    [answers]
+    () => questions.filter(q => hasAnswer(answers[q._id])).length,
+    [questions, answers]
   );
   const allAnswered = questions.length > 0 && answeredCount === questions.length;
+  const renderQuestions = section => (
+    <SectionQuestions section={section} questions={questions} answers={answers} setAnswers={setAnswers} />
+  );
 
   const fieldErrors = useMemo(() => {
     const errors = {};
@@ -143,13 +125,34 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
     return errors;
   }, [form.businessName, form.buyerName, form.location, form.city, form.state, form.email, phones]);
 
+  const otherProducts = Object.entries(form.otherProducts).filter(([label]) =>
+    label === 'Others' || productGroups.some(group => group.label === label));
+  const missingOther = otherProducts.some(([, value]) => !value.trim());
+  const renderOtherProduct = label => {
+    const selected = Object.hasOwn(form.otherProducts, label);
+    const toggle = () => {
+      const next = { ...form.otherProducts };
+      if (selected) delete next[label];
+      else next[label] = '';
+      setField('otherProducts', next);
+    };
+    return (
+      <>
+        <button type="button" className="sales-choice" aria-pressed={selected} onClick={toggle}>Others</button>
+        {selected && <input type="text" className={INP} placeholder="Specify another product"
+          aria-label={'Other products for ' + label} value={form.otherProducts[label]}
+          onChange={event => setField('otherProducts', { ...form.otherProducts, [label]: event.target.value })} />}
+      </>
+    );
+  };
   const missingFields = useMemo(() => {
     const missing = Object.values(fieldErrors);
     if (images.length === 0) missing.push('At least one product image is required.');
     if (!form.moq.trim()) missing.push('MOQ is required.');
-    if (!allAnswered) missing.push('All assessment questions must be answered.');
+    if (missingOther) missing.push('Specify your other products or deselect Others.');
+    if (!allAnswered) missing.push('Answer all questionnaire questions.');
     return missing;
-  }, [fieldErrors, images.length, form.moq, allAnswered]);
+  }, [fieldErrors, images.length, form.moq, allAnswered, missingOther]);
 
   const completedChecks = Math.max(0, TOTAL_REQUIRED_CHECKS - missingFields.length);
 
@@ -165,7 +168,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
       form.gstNumber.trim(),
       form.website.trim(),
       brandNames.some((b) => b.trim()),
-      form.productCategories.length > 0,
+      form.productCategories.length > 0 || Object.values(form.otherProducts).some(value => value.trim()),
       images.length > 0,
       form.moq.trim(),
       form.priceRange.trim(),
@@ -207,7 +210,8 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
       fd.append('state', form.state.trim());
       fd.append('website', form.website.trim());
       fd.append('brandNames', JSON.stringify(brandNames.map((b) => b.trim()).filter(Boolean)));
-      fd.append('productCategories', JSON.stringify(form.productCategories));
+      fd.append('productCategories', JSON.stringify([...form.productCategories,
+        ...otherProducts.map(([label, value]) => formatProductCategorySelection(label, value.trim()))]));
       fd.append('moq', form.moq.trim());
       fd.append('priceRange', form.priceRange.trim());
       fd.append('leadTime', form.leadTime.trim());
@@ -241,7 +245,8 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   };
 
   return (
-    <div>
+    <div className="sales-questionnaire">
+      {editor}
       <div className="mb-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
@@ -360,6 +365,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
               </div>
             </div>
           </div>
+          {renderQuestions('general')}
         </SectionCard>
 
         <SectionCard section={SECTIONS[1]}>
@@ -367,15 +373,16 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
             <div className="space-y-2">
               <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300">Product Category (Select Multiple)</label>
               <div className="space-y-2">
-                {PRODUCT_CATEGORY_GROUPS.map((group) => {
+                {productGroups.map((group) => {
                   const open = openProductCategories.includes(group.label);
                   const selectedCount = group.subcategories.filter((sub) =>
                     form.productCategories.includes(formatProductCategorySelection(group.label, sub))
-                  ).length;
+                  ).length + Number(Object.hasOwn(form.otherProducts, group.label));
                   return (
                     <div key={group.label} className="rounded-xl border border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950">
                       <button
                         type="button"
+                        aria-expanded={open}
                         onClick={() => toggleProductGroup(group.label)}
                         className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
                       >
@@ -387,7 +394,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
                       </button>
                       {open && (
                         <div className="flex flex-wrap gap-2 border-t border-neutral-200 px-3 py-3 dark:border-neutral-800">
-                          {group.subcategories.map((sub) => {
+                          {group.subcategories.filter(sub => !/^others?$/i.test(sub)).map((sub) => {
                             const value = formatProductCategorySelection(group.label, sub);
                             return (
                               <OptionPill
@@ -400,12 +407,14 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
                               </OptionPill>
                             );
                           })}
+                          {renderOtherProduct(group.label)}
                         </div>
                       )}
                     </div>
                   );
                 })}
               </div>
+              <div className="flex flex-wrap items-center gap-2">{renderOtherProduct('Others')}</div>
               {form.productCategories.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {form.productCategories.map((cat) => (
@@ -452,6 +461,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
               )}
             </div>
           </div>
+          {renderQuestions('products')}
         </SectionCard>
 
         <SectionCard section={SECTIONS[2]}>
@@ -510,6 +520,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
               )}
             </div>
           </div>
+          {renderQuestions('commercial')}
         </SectionCard>
 
         <SectionCard section={SECTIONS[3]}>
@@ -519,7 +530,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
                 <label className="text-xs font-bold text-neutral-700 dark:text-neutral-300">Brand Section</label>
                 <span className="text-[11px] font-semibold text-neutral-400">Select all that apply</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2">
                 {BRAND_SECTIONS.map((brand) => {
                   const active = form.brandSection.includes(brand);
                   return (
@@ -586,6 +597,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
               </div>
             </div>
           </div>
+          {renderQuestions('brand')}
         </SectionCard>
 
         <SectionCard section={SECTIONS[4]}>
@@ -594,45 +606,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
           ) : questions.length === 0 ? (
             <p className="text-xs text-neutral-500 dark:text-neutral-400">No assessment questions configured yet.</p>
           ) : (
-            <div className="space-y-4">
-              {questions.map((q, index) => (
-                <div key={q._id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-                  <p className="mb-2 text-xs font-bold text-neutral-800 dark:text-neutral-100">
-                    {index + 1}. {q.question}
-                  </p>
-                  {q.options?.length ? (
-                    <div className="flex flex-wrap gap-2">
-                      {q.options.map((option) => {
-                        const active = answers[q._id] === option;
-                        return (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => setAnswers((prev) => ({ ...prev, [q._id]: option }))}
-                            className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-                              active
-                                ? 'border-transparent text-white'
-                                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300'
-                            }`}
-                            style={active ? { backgroundColor: SECTIONS[4].color } : {}}
-                          >
-                            {option}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <textarea
-                      rows={3}
-                      value={answers[q._id] || ''}
-                      onChange={(e) => setAnswers((prev) => ({ ...prev, [q._id]: e.target.value }))}
-                      placeholder="Enter remarks"
-                      className={`${INP} resize-none text-xs`}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
+            renderQuestions('assessment')
           )}
           <textarea placeholder="Additional notes" rows={3} className={`${INP} mt-4 resize-none`}
             value={form.notes} onChange={(e) => setField('notes', e.target.value)} />

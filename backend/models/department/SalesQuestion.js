@@ -8,6 +8,7 @@ const salesQuestionSchema = new mongoose.Schema(
     buyerCategoryId: { type: String, trim: true, index: true },
     buyerCategoryLabel: { type: String, trim: true },
     question: { type: String, trim: true, required: true },
+    section: { type: String, enum: ['general', 'products', 'commercial', 'brand', 'assessment'], default: 'assessment' },
     options: { type: [String], default: [] },
     order: { type: Number, default: 0 },
     active: { type: Boolean, default: true },

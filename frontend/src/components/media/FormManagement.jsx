@@ -4,6 +4,8 @@ import { departmentApi } from '../../services/departments';
 import { CANONICAL_PROJECTS } from '../../config/projectNames';
 import { formatDate, projectDisplay } from './salesSubmissionUtils';
 import useSalesRevision from '../../hooks/useSalesRevision';
+import AdminSalesQuestionManager from '../admin/AdminSalesQuestionManager';
+import { BUYER_CATEGORIES } from './SalesQueryPage';
 
 const sections = [
   ['forms', 'Forms', 'description'], ['submissions', 'Submissions', 'inbox'],
@@ -98,8 +100,54 @@ function Reports({ token, project, days, forms, daily }) {
   );
 }
 
-function Insights({ tab, data, token, project, days }) {
+function EditForm({ form, token, onClose, refresh }) {
+  const [category, setCategory] = useState(form.categoryId);
+  const [saved, setSaved] = useState(form.categoryId);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const save = async () => {
+    setBusy(true);
+    setMessage('');
+    try {
+      await departmentApi.updateSalesForm(token, form.code, category);
+      setSaved(category);
+      setMessage('Buyer category saved. Your public link stays the same.');
+      refresh();
+    } catch (err) {
+      setMessage(err.message || 'Could not update the form.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <section className={panel + ' space-y-4'}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button type="button" className={control} onClick={onClose}>← Back to forms</button>
+        <h2 className="text-lg font-bold">Edit Form · {form.name}</h2>
+        <a className="text-sm font-bold text-[var(--portal-accent)] underline" href={'/f/' + form.key} target="_blank" rel="noreferrer">Open public form</a>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          Buyer category
+          <select disabled={busy} className={control} value={category} onChange={e => { setCategory(e.target.value); setMessage(''); }}>
+            {BUYER_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        <button type="button" disabled={busy || category === saved} onClick={save}
+          className="rounded-lg bg-[var(--portal-accent)] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+          {busy ? 'Saving…' : 'Save category'}
+        </button>
+        <span role="status" className="text-sm">{message}</span>
+      </div>
+      <AdminSalesQuestionManager token={token} fixedProject={form} />
+    </section>
+  );
+}
+
+function Insights({ tab, data, token, project, days, refresh }) {
   const { forms, sessions, devices, daily, activity } = data;
+  const [editing, setEditing] = useState(null);
+  if (tab === 'forms' && editing && forms.some(f => f.code === editing.code && f.canEdit)) {
+    return <EditForm form={editing} token={token} refresh={refresh} onClose={() => setEditing(null)} />;
+  }
   const sum = key => forms.reduce((n, row) => n + row[key], 0);
   const views = sum('views'), starts = sum('starts'), completed = sum('completions');
   const metrics = [['Responses', sum('total')], ['Public responses', sum('shared')], ['Visits', views],
@@ -117,8 +165,10 @@ function Insights({ tab, data, token, project, days }) {
           <h2 className="font-bold">{sections.find(s => s[0] === tab)[1]}</h2>
           {tab === 'forms' && <Link className="rounded-lg bg-[var(--portal-accent)] px-3 py-2 text-sm font-bold text-white" to="/sales/query">Create or share form</Link>}
         </div>
-        {tab === 'forms' && <Table headers={['Project', 'Buyer category', 'Owner', 'Responses', 'Latest response', 'Public form']}
-          rows={forms.map(f => [f.name, f.category, f.owner, f.total, formatDate(f.latest),
+        {tab === 'forms' && <Table headers={['Project', 'Actions', 'Buyer category', 'Owner', 'Responses', 'Latest response', 'Public form']}
+          rows={forms.map(f => [f.name, f.key && f.canEdit
+            ? <button type="button" onClick={() => setEditing(f)} className="rounded-lg bg-[var(--portal-accent-soft)] px-3 py-2 text-xs font-bold text-[var(--portal-accent)]">Edit Form</button>
+            : 'View only', f.category, f.owner, f.total, formatDate(f.latest),
             f.key ? <a className="font-semibold text-[var(--portal-accent)] underline" href={'/f/' + f.key} target="_blank" rel="noreferrer">/f/{f.key}</a> : 'No link'])} />}
         {tab === 'analytics' && <Table headers={columns} rows={forms.map(summaryRow)} />}
         {tab === 'visitors' && <>
@@ -164,7 +214,7 @@ export default function FormManagement({ token, children }) {
     setParams(next);
   };
   const needsReport = tab !== 'submissions';
-  const [revision] = useSalesRevision(token, needsReport);
+  const [revision, refresh] = useSalesRevision(token, needsReport);
   useEffect(() => {
     if (!needsReport || !token) return;
     let active = true;
@@ -198,7 +248,7 @@ export default function FormManagement({ token, children }) {
         </div>
       </div>
       {!needsReport ? children(project, days, revision) : error ? <p role="alert">{error}</p> : result?.scope === scope
-        ? <Insights {...{ tab, token, project, days }} data={result.data} />
+        ? <Insights key={tab + scope} {...{ tab, token, project, days, refresh }} data={result.data} />
         : <p role="status">Loading form data…</p>}
     </div>
   );

@@ -178,6 +178,7 @@ export const departmentApi = {
   salesFormReport: (token, filters) => apiClient.get(buildUrl('/api/dept/sales/form-report', filters), token, { forceRefresh: true }),
   salesFormVisit: (key, visit, stage) => apiClient.activity(`/api/dept/sales/forms/${encodeURIComponent(key)}/visits`, { ...visit, stage }),
   createSalesFormLink: (token, selection) => apiClient.post('/api/dept/sales/forms', selection, token),
+  updateSalesForm: (token, code, categoryId) => apiClient.put('/api/dept/sales/forms/' + encodeURIComponent(code), { categoryId }, token),
   getPublicSalesForm: (key, signal) => apiClient.get(`/api/dept/sales/forms/${encodeURIComponent(key)}`, null, { forceRefresh: true, signal }),
   submitPublicSalesForm: async (key, data, visit) => {
     for (const [name, value] of Object.entries(visit || {})) data.set(name, value);
@@ -189,8 +190,9 @@ export const departmentApi = {
   },
   updateSalesQuery: (token, id, body) => apiClient.put(`/api/dept/sales/queries/${id}`, body, token),
   deleteSalesQuery: (token, id) => apiClient.delete(`/api/dept/sales/queries/${id}`, token),
-  getSalesQuestions: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/questions', params), token),
+  getSalesQuestions: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/questions', params), token, { forceRefresh: true }),
   createSalesQuestion: (token, body) => apiClient.post('/api/dept/sales/questions', body, token),
+  saveProductGroups: (token, groups) => apiClient.put('/api/dept/sales/product-groups', { groups }, token),
   updateSalesQuestion: (token, id, body) => apiClient.put(`/api/dept/sales/questions/${id}`, body, token),
   deleteSalesQuestion: (token, id) => apiClient.delete(`/api/dept/sales/questions/${id}`, token),
   getResearchDashboard: (token) => apiClient.get('/api/dept/research/dashboard', token),

@@ -1,5 +1,4 @@
 export const SALES_ASSESSMENT_QUESTIONS = [
-  { question: 'What is your average monthly sales turnover?', options: ['Under ₹1 Lakh', '₹1–5 Lakhs', '₹5–10 Lakhs', '₹10–50 Lakhs', 'Above ₹50 Lakhs'] },
   { question: 'What is your current stock availability?', options: ['Under 100 Units', '100–500 Units', '500–1,000 Units', 'Above 1,000 Units'] },
   { question: 'Do you have a manufacturing factory?', options: ['Yes', 'No'] },
   { question: 'Do you have a warehouse/store?', options: ['Yes', 'No', 'Both Factory & Warehouse'] },
@@ -18,6 +17,6 @@ export const SALES_ASSESSMENT_QUESTIONS = [
 
 export const fallbackSalesAssessmentQuestions = () =>
   SALES_ASSESSMENT_QUESTIONS.map((question, index) => ({
-    _id: `default-sales-assessment-${index}`,
+    _id: `default-sales-assessment-${index + 1}`,
     ...question,
   }));

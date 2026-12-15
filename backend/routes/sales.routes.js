@@ -19,12 +19,14 @@ router.use(authorizePortalAccess('media'));
 router.get('/dashboard', salesController.getDashboard);
 router.get('/form-report', salesController.formReport);
 router.post('/forms', salesController.createFormLink);
+router.put('/forms/:code', salesController.updateForm);
 router.get('/queries', salesController.listQueries);
 router.post('/queries', uploadJpegImages('images', 8), salesController.createQuery);
 router.put('/queries/:id', salesController.updateQuery);
 router.delete('/queries/:id', salesController.deleteQuery);
 
 router.get('/questions', salesController.listQuestions);
+router.put('/product-groups', salesController.updateProductGroups);
 router.post('/questions', salesController.createQuestion);
 router.put('/questions/:id', salesController.updateQuestion);
 router.delete('/questions/:id', salesController.deleteQuestion);

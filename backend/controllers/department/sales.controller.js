@@ -3,6 +3,13 @@ const { randomUUID } = require('node:crypto');
 const logger = require('../../utils/logger');
 const SalesQuery = require('../../models/department/SalesQuery');
 const SalesQuestion = require('../../models/department/SalesQuestion');
+const SalesProductGroups = require('../../models/department/SalesProductGroups');
+const retiredQuestion = /^\s*what is your average monthly sales turnover\s*\??\s*$/i;
+const currentQuestions = { question: { $not: retiredQuestion } };
+const questionSection = (code, section) => {
+  const allowed = code === 'ERMS' ? ['general', 'products', 'commercial', 'brand', 'assessment'] : ['general', 'assessment'];
+  return allowed.includes(section) ? section : 'assessment';
+};
 const SalesFormLink = require('../../models/department/SalesFormLink');
 const formReports = require('../../services/salesFormReports');
 const User = require('../../models/auth/User');
@@ -45,7 +52,6 @@ const ensureDefaultQuestions = async (formType) => {
 };
 
 const SALES_ASSESSMENT_QUESTIONS = [
-  { question: 'What is your average monthly sales turnover?', options: ['Under ₹1 Lakh', '₹1–5 Lakhs', '₹5–10 Lakhs', '₹10–50 Lakhs', 'Above ₹50 Lakhs'] },
   { question: 'What is your current stock availability?', options: ['Under 100 Units', '100–500 Units', '500–1,000 Units', 'Above 1,000 Units'] },
   { question: 'Do you have a manufacturing factory?', options: ['Yes', 'No'] },
   { question: 'Do you have a warehouse/store?', options: ['Yes', 'No', 'Both Factory & Warehouse'] },
@@ -66,22 +72,17 @@ const ensureProjectDefaultQuestions = async (projectCode, projectName) => {
   const normalizedProjectCode = normalizeProjectCode(projectCode);
   if (!normalizedProjectCode) return;
 
-  const existing = await SalesQuestion.find({ projectCode: normalizedProjectCode }).select('question');
-  const existingQuestions = new Set(existing.map((item) => String(item.question || '').trim().toLowerCase()));
-  const missing = SALES_ASSESSMENT_QUESTIONS.filter((q) => !existingQuestions.has(q.question.trim().toLowerCase()));
-  if (!missing.length) return;
-
-  const lastOrder = await SalesQuestion.findOne({ projectCode: normalizedProjectCode }).sort({ order: -1 }).select('order');
-  const startOrder = lastOrder?.order ?? -1;
+  // Seed only empty projects. A renamed or removed question is intentional.
+  if (await SalesQuestion.exists({ projectCode: normalizedProjectCode, ...currentQuestions })) return;
   await SalesQuestion.insertMany(
-    missing.map((q, index) => ({
+    SALES_ASSESSMENT_QUESTIONS.map((q, index) => ({
       ...q,
       projectCode: normalizedProjectCode,
       projectName: String(projectName || normalizedProjectCode).trim(),
       formType: 'generic',
       buyerCategoryId: '',
       buyerCategoryLabel: 'All Selections',
-      order: startOrder + index + 1,
+      order: index,
     }))
   );
 };
@@ -238,12 +239,32 @@ const categories = new Map(Object.entries({
   'franchise-owner': 'Franchise Owner', other: 'Other Buyer',
 }));
 
+const formAdmin = req => isAdmin(req) || req.user?.role === ROLES.SUPER_ADMIN;
+const canManageForm = async (req, code) => formAdmin(req) || Boolean(
+  isSales(req) && code && await SalesFormLink.exists({ _id: code, owner: req.user._id })
+);
+
+exports.updateForm = async (req, res, next) => {
+  try {
+    const code = normalizeProjectCode(req.params.code);
+    const categoryId = req.body?.categoryId;
+    if (!products.has(code) || !categories.has(categoryId)) {
+      return res.status(400).json({ error: 'Choose a valid project and buyer category.' });
+    }
+    if (!await canManageForm(req, code)) return res.status(403).json({ error: 'Only the owner or an admin can edit this form.' });
+    const link = await SalesFormLink.findByIdAndUpdate(code, { $set: { categoryId } }, { new: true });
+    if (!link) return res.status(404).json({ error: 'Form not found.' });
+    notifySalesChange();
+    res.json({ success: true, data: { categoryId, category: categories.get(categoryId) } });
+  } catch (error) { next(error); }
+};
+
 exports.formReport = async (req, res, next) => {
   try {
     if (req.query.project && !products.has(req.query.project)) {
       return res.status(400).json({ error: 'Unknown project' });
     }
-    const data = await formReports.report(req.query, products, categories, projectSlug);
+    const data = await formReports.report(req.query, products, categories, projectSlug, req.user, formAdmin(req));
     res.set('Cache-Control', 'no-store').json({ success: true, data });
   } catch (error) { next(error); }
 };
@@ -456,6 +477,27 @@ exports.deleteQuery = async (req, res) => {
   }
 };
 
+exports.updateProductGroups = async (req, res, next) => {
+  try {
+    if (!await canManageForm(req, 'ERMS')) return res.status(403).json({ error: 'Only the form owner or an admin can edit products.' });
+    const input = req.body?.groups;
+    if (!Array.isArray(input) || input.length > 100 || input.some(g =>
+      typeof g?.label !== 'string' || !g.label.trim() || !Array.isArray(g.subcategories) ||
+      g.subcategories.some(value => typeof value !== 'string'))) {
+      return res.status(400).json({ error: 'Provide a name and options for each product group.' });
+    }
+    const groups = input.map(group => ({
+      label: group.label.trim(),
+      subcategories: [...new Set(group.subcategories.map(v => v.trim()).filter(v => v && !/^others?$/i.test(v)))],
+    }));
+    if (new Set(groups.map(g => g.label.toLowerCase())).size !== groups.length) {
+      return res.status(400).json({ error: 'Product group names must be unique.' });
+    }
+    await SalesProductGroups.updateOne({ _id: 'ERMS' }, { $set: { groups } }, { upsert: true, runValidators: true });
+    res.json({ success: true, data: { groups } });
+  } catch (error) { next(error); }
+};
+
 exports.listQuestions = async (req, res) => {
   try {
     const { projectCode, includeInactive } = req.query;
@@ -465,8 +507,10 @@ exports.listQuestions = async (req, res) => {
       await Promise.all(['vendor', 'generic'].map(ensureDefaultQuestions));
     }
 
-    const filter = {};
-    if (req.sharedForm || !isAdmin(req) || !(includeInactive === 'true' || includeInactive === '1')) {
+    const filter = { ...currentQuestions };
+    const productGroups = normalizedProjectCode === 'ERMS'
+      ? (await SalesProductGroups.findById('ERMS').lean())?.groups : undefined;
+    if (req.sharedForm || !formAdmin(req) || !(includeInactive === 'true' || includeInactive === '1')) {
       filter.active = true;
     }
     if (normalizedProjectCode) {
@@ -479,11 +523,12 @@ exports.listQuestions = async (req, res) => {
     if (req.sharedForm) {
       const { project, categoryId } = req.sharedForm;
       filter.buyerCategoryId = { $in: [null, '', categoryId] };
-      const questions = await SalesQuestion.find(filter).select('question options').sort({ order: 1, createdAt: 1 });
-      return res.json({ success: true, data: { project, categoryId, questions, key: projectSlug(project.code) } });
+      const questions = await SalesQuestion.find(filter).select('question options section').sort({ order: 1, createdAt: 1 });
+      return res.json({ success: true, data: { project, categoryId, questions, productGroups, key: projectSlug(project.code) } });
     }
     const questions = await SalesQuestion.find(filter).sort({ projectCode: 1, order: 1, createdAt: 1 });
-    return res.status(200).json({ success: true, data: { questions } });
+    const canEdit = await canManageForm(req, normalizedProjectCode);
+    return res.status(200).json({ success: true, data: { questions, productGroups, canEdit } });
   } catch (error) {
     logger.error({ err: error }, 'Failed to fetch sales questions');
     return res.status(500).json({
@@ -495,12 +540,12 @@ exports.listQuestions = async (req, res) => {
 
 exports.createQuestion = async (req, res) => {
   try {
-    if (!isAdmin(req)) {
-      return res.status(403).json({ success: false, error: 'Only admins can manage questions' });
-    }
-
     const { question, options, projectCode, projectName } = req.body;
     const normalizedProjectCode = normalizeProjectCode(projectCode);
+    if (!await canManageForm(req, normalizedProjectCode)) {
+      return res.status(403).json({ success: false, error: 'Only the owner or an admin can edit this form.' });
+    }
+    if (retiredQuestion.test(question)) return res.status(400).json({ error: 'This question has been retired.' });
     if (!question?.trim()) {
       return res.status(400).json({ success: false, error: 'Question text is required' });
     }
@@ -516,6 +561,7 @@ exports.createQuestion = async (req, res) => {
       buyerCategoryId: '',
       buyerCategoryLabel: 'All Selections',
       question: question.trim(),
+      section: questionSection(normalizedProjectCode, req.body.section),
       options: Array.isArray(options) ? options.filter(Boolean) : [],
       order: (lastOrder?.order ?? -1) + 1,
     });
@@ -532,11 +578,16 @@ exports.createQuestion = async (req, res) => {
 
 exports.updateQuestion = async (req, res) => {
   try {
-    if (!isAdmin(req)) {
-      return res.status(403).json({ success: false, error: 'Only admins can manage questions' });
+    const current = await SalesQuestion.findById(req.params.id).select('projectCode');
+    if (!current) return res.status(404).json({ error: 'Question not found' });
+    if (!await canManageForm(req, current.projectCode) ||
+        (!formAdmin(req) && Object.keys(req.body).some(k => !['question','options','order','section'].includes(k)))) {
+      return res.status(403).json({ success: false, error: 'You cannot change these form settings.' });
     }
 
     const updates = {};
+    if (retiredQuestion.test(req.body.question)) return res.status(400).json({ error: 'This question has been retired.' });
+    if (req.body.section !== undefined) updates.section = questionSection(current.projectCode, req.body.section);
     if (req.body.question !== undefined) updates.question = String(req.body.question).trim();
     if (req.body.options !== undefined) updates.options = Array.isArray(req.body.options) ? req.body.options.filter(Boolean) : [];
     if (req.body.order !== undefined) updates.order = Number(req.body.order) || 0;
@@ -546,7 +597,7 @@ exports.updateQuestion = async (req, res) => {
     if (req.body.buyerCategoryId !== undefined) updates.buyerCategoryId = String(req.body.buyerCategoryId || '').trim();
     if (req.body.buyerCategoryLabel !== undefined) updates.buyerCategoryLabel = String(req.body.buyerCategoryLabel || '').trim();
 
-    const question = await SalesQuestion.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
+    const question = await SalesQuestion.findOneAndUpdate({ _id: current._id, projectCode: current.projectCode }, updates, { new: true, runValidators: true });
     if (!question) {
       return res.status(404).json({ success: false, error: 'Question not found' });
     }
@@ -563,11 +614,16 @@ exports.updateQuestion = async (req, res) => {
 
 exports.deleteQuestion = async (req, res) => {
   try {
-    if (!isAdmin(req)) {
-      return res.status(403).json({ success: false, error: 'Only admins can manage questions' });
+    const current = await SalesQuestion.findById(req.params.id);
+    if (!current) return res.status(404).json({ error: 'Question not found' });
+    if (!await canManageForm(req, current.projectCode)) {
+      return res.status(403).json({ success: false, error: 'Only the owner or an admin can edit this form.' });
+    }
+    if (current.active && !await SalesQuestion.exists({ projectCode: current.projectCode, ...currentQuestions, active: true, _id: { $ne: current._id } })) {
+      return res.status(400).json({ error: 'Keep at least one active question.' });
     }
 
-    const question = await SalesQuestion.findByIdAndDelete(req.params.id);
+    const question = await SalesQuestion.findOneAndDelete({ _id: current._id, projectCode: current.projectCode });
     if (!question) {
       return res.status(404).json({ success: false, error: 'Question not found' });
     }

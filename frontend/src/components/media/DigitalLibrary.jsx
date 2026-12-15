@@ -25,7 +25,7 @@ export default function DigitalLibrary({ onProjectChange }) {
   const isOverview = !kind && !workspace && !params.get('search') && !params.get('relatedTo');
   // Mirrors the backend allowlist in modules/media/library.service.js.
   const canManage = ['media_marketing', 'media_head', 'marketing_head', 'admin', 'super_admin'].includes(user?.role);
-  const canApprove = ['media_head', 'admin', 'super_admin', 'ceo'].includes(user?.role);
+  const canApprove = ['media_head', 'marketing_head', 'admin', 'super_admin', 'ceo'].includes(user?.role);
   const identity = String(user?._id || user?.id || '');
   const overview = useQuery({ queryKey: ['media', 'library', 'overview', identity], queryFn: () => departmentApi.getMediaLibraryOverview(token), enabled: !!token, staleTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: 'always' });
   const data = overview.data?.data || {}, projects = data.projects || [], categories = data.categories || [];

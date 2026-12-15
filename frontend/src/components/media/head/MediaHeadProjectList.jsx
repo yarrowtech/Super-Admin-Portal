@@ -39,7 +39,7 @@ const buildProjectOptions = (projectItems = []) =>
     })
     .filter(Boolean);
 
-const MediaHeadProjectList = () => {
+const MediaHeadProjectList = ({ basePath = '/sales/head' }) => {
   const { token } = useAuth();
   const navigate = useNavigate();
 
@@ -76,7 +76,7 @@ const MediaHeadProjectList = () => {
         ) : (
           <MediaProjectList
             projects={projectOptions}
-            onSelect={(project) => navigate(`/sales/head/projects/${project.value}`)}
+            onSelect={(project) => navigate(`${basePath}/projects/${project.value}`)}
           />
         )}
       </div>

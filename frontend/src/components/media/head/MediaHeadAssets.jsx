@@ -11,7 +11,7 @@ const SECTIONS = { asset: 'Assets', brand: 'Brand', content: 'Content', design: 
 const fieldClass = 'min-w-0 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900';
 const safeFileUrl = value => /^https?:\/\//i.test(value || '') ? value : null;
 
-export default function MediaHeadAssets() {
+export default function MediaHeadAssets({ basePath = '/sales/head' }) {
   const { token, user } = useAuth();
   const [projectId, setProjectId] = useState('');
   const [userId, setUserId] = useState('');
@@ -39,7 +39,7 @@ export default function MediaHeadAssets() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm">
           <span className="text-neutral-500">{query.isFetching ? 'Updating?' : `Last refreshed ${query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toLocaleTimeString() : '?'}`} ? Refreshes every 30 seconds</span>
           <Link to="/marketing/dashboard/assets" className="rounded-xl border border-teal-200 px-4 py-2 font-semibold text-teal-700">Project Digital Libraries</Link>
-          <Link to="/sales/head/approvals" className="rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">Review approvals</Link>
+          <Link to={`${basePath}/approvals`} className="rounded-xl bg-teal-700 px-4 py-2 font-semibold text-white">Review approvals</Link>
         </div>
         <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-6" aria-label="Monitoring totals">
           {[['All work', 'total', '', ''], ['Pending review', 'pending', 'pending', ''], ['Approved', 'approved', 'approved', ''], ['Rejected', 'rejected', 'rejected', ''], ['Missing files', 'missingFile', '', 'missing-file'], ['No update in 7 days', 'stale', '', 'stale']].map(([label, key, status, flag]) => <button key={key} type="button" onClick={() => { setApprovalStatus(status); setAttention(flag); setPage(1); }} className={`rounded-xl border bg-white p-3 text-left dark:bg-neutral-900 ${approvalStatus === status && attention === flag ? 'border-teal-600' : 'border-neutral-200 dark:border-neutral-700'}`}>
@@ -82,7 +82,7 @@ export default function MediaHeadAssets() {
                 <div className="mt-2 flex flex-wrap gap-2">
                   {contributor.allocatedProjects.length ? contributor.allocatedProjects.map(project => <button type="button" key={project.id} onClick={() => select(setProjectId, project.id)} className="rounded-lg bg-teal-50 px-2 py-1 text-xs text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">{project.name}</button>) : <span className="text-sm text-amber-700 dark:text-amber-300">No projects allocated</span>}
                 </div>
-                <Link to="/sales/head/projects" className="mt-2 inline-block text-xs text-teal-700 underline dark:text-teal-300">Manage project allocations</Link>
+                <Link to={`${basePath}/projects`} className="mt-2 inline-block text-xs text-teal-700 underline dark:text-teal-300">Manage project allocations</Link>
               </div>)}
               {!contributors.length ? <p className="text-sm text-neutral-500">No contributors found.</p> : null}
             </div>
@@ -105,8 +105,8 @@ export default function MediaHeadAssets() {
               {!item.creatorCurrentlyAllocated ? <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">Creator has no current allocation to this project. Historical work is retained.</p> : null}
               <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-teal-700 dark:text-teal-300">
                 {safeFileUrl(item.storageUrl) ? <a href={safeFileUrl(item.storageUrl)} target="_blank" rel="noreferrer">Open file</a> : <span className="font-normal text-neutral-500">No file attached</span>}
-                {item.approvalStatus === 'pending' ? <Link to="/sales/head/approvals">Review approval</Link> : null}
-                {projects.some(project => project.id === item.projectId) ? <Link to={`/sales/head/projects/${item.projectId}`}>Open project</Link> : null}
+                {item.approvalStatus === 'pending' ? <Link to={`${basePath}/approvals`}>Review approval</Link> : null}
+                {projects.some(project => project.id === item.projectId) ? <Link to={`${basePath}/projects/${item.projectId}`}>Open project</Link> : null}
               </div>
             </article>)}
           </div>}

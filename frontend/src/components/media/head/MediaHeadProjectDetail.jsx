@@ -121,9 +121,9 @@ const TABS = [
 // fixed brand blue (--color-primary), not portal-themed, which is why the
 // old tab bar didn't match this page's teal accent. Styled to mirror the
 // Marketing Command Center / Weekly Execution switcher in MediaProjectDetail.jsx.
-const HeadTabs = ({ activeKey, onChange }) => (
+const HeadTabs = ({ department, activeKey, onChange }) => (
   <div role="tablist" className="flex flex-wrap gap-1.5 rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:border-neutral-800 dark:bg-neutral-900">
-    {TABS.map((tab) => {
+    {TABS.filter(tab => department === 'sales' || tab.key !== 'sales').map((tab) => {
       const active = tab.key === activeKey;
       return (
         <button
@@ -334,7 +334,7 @@ const MediaHeadProjectDetail = () => {
               </div>
             )}
 
-            <HeadTabs activeKey={activeTab} onChange={setActiveTab} />
+            <HeadTabs department={department} activeKey={activeTab} onChange={setActiveTab} />
 
             {activeTab === 'overview' && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -354,7 +354,9 @@ const MediaHeadProjectDetail = () => {
                     <StatTile icon="campaign" label="Campaigns" value={payload.marketing.totalCampaigns} />
                     <StatTile icon="inventory_2" label="Deliverables" value={payload.marketing.totalDeliverables} />
                     <StatTile icon="fact_check" label="Pending Approvals" value={payload.marketing.pendingApprovals} />
-                    <StatTile icon="point_of_sale" label="Sales Leads" value={payload.sales.totalLeads} />
+                    {department === 'sales'
+                      ? <StatTile icon="point_of_sale" label="Sales Leads" value={payload.sales.totalLeads} />
+                      : <StatTile icon="perm_media" label="Media Items" value={payload.analytics.totalMediaItems} />}
                     <StatTile icon="groups" label="Team Size" value={payload.team.length} />
                     <StatTile icon="flag" label="Milestones" value={payload.execution.milestones.length} />
                   </div>
@@ -362,7 +364,7 @@ const MediaHeadProjectDetail = () => {
               </div>
             )}
 
-            {activeTab === 'sales' && (
+            {department === 'sales' && activeTab === 'sales' && (
               <SectionCard eyebrow="Sales" title="Sales Leads" subtitle="Leads submitted against this project's code" icon="point_of_sale" index="01">
                 {payload.sales.recentLeads.length === 0 ? (
                   <EmptyRow icon="point_of_sale" text="No sales leads recorded for this project" />

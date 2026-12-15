@@ -1,3 +1,4 @@
+import { buildMenuGroups } from './headNavigation';
 import React, { memo, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -16,44 +17,6 @@ const MiniTooltip = memo(({ label }) => (
     <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-neutral-900 dark:border-r-white" />
   </span>
 ));
-
-// Both heads share the same three-group rhythm (Department / Control /
-// Workforce) so the two portals feel like one product, but the Department
-// group's wording follows what each head actually oversees: a Sales Head
-// runs a pipeline and revenue, a Marketing Head runs campaigns and reach.
-const buildMenuGroups = (department) => {
-  const isMarketing = department === 'marketing';
-  return [
-    {
-      label: 'Department',
-      items: [
-        { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-        { key: 'projects', label: isMarketing ? 'Campaigns' : 'Projects', icon: isMarketing ? 'campaign' : 'folder_copy' },
-        { key: 'overview', label: 'Overview', icon: 'table_view' },
-        { key: 'team-analytics', label: 'Team Analytics', icon: 'insights' },
-        { key: 'deadlines', label: 'Deadlines', icon: 'event_upcoming' },
-      ],
-    },
-    {
-      label: 'Control',
-      items: [
-        { key: 'assets', label: 'Digital Asset Management', icon: 'perm_media' },
-        { key: 'approvals', label: 'Approvals', icon: 'fact_check' },
-        { key: 'activity', label: 'Activity', icon: 'history' },
-      ],
-    },
-    {
-      label: 'Workforce',
-      items: [
-        { key: 'tasks', label: 'Tasks', icon: 'task' },
-        { key: 'attendance', label: 'Attendance', icon: 'calendar_month' },
-        { key: 'jobs', label: 'Jobs', icon: 'work_outline' },
-        { key: 'team', label: 'Team', icon: 'group' },
-        { key: 'messages', label: 'Messages', icon: 'forum' },
-      ],
-    },
-  ];
-};
 
 const MediaHeadSidebar = ({ currentView = 'dashboard', onViewChange, department = 'sales' }) => {
   const theme = getDepartmentTheme(department);

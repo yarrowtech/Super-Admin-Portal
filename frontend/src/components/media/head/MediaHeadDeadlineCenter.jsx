@@ -21,7 +21,7 @@ const HEALTH_TONE = {
 
 const BUCKET_LABEL = { overdue: 'Overdue', today: 'Due Today', thisWeek: 'This Week', later: 'Later' };
 
-const MediaHeadDeadlineCenter = () => {
+const MediaHeadDeadlineCenter = ({ basePath = '/sales/head' }) => {
   const { token } = useAuth();
   const navigate = useNavigate();
   const [bucketFilter, setBucketFilter] = useState('');
@@ -95,7 +95,7 @@ const MediaHeadDeadlineCenter = () => {
                       <span className={`text-xs font-medium ${overdue ? 'text-rose-500' : 'text-neutral-500 dark:text-neutral-400'}`}>
                         {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : '—'}
                       </span>
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/sales/head/projects/${item.projectId}`)}>
+                      <Button variant="ghost" size="sm" onClick={() => navigate(`${basePath}/projects/${item.projectId}`)}>
                         Open
                       </Button>
                     </div>

@@ -43,7 +43,7 @@ const salesOwnerName = (project) => {
   return owner?.ownerName || owner?.name || '—';
 };
 
-const MediaHeadProjectOverview = () => {
+const MediaHeadProjectOverview = ({ basePath = '/sales/head' }) => {
   const { token } = useAuth();
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('');
@@ -105,7 +105,7 @@ const MediaHeadProjectOverview = () => {
                   <tr className="border-b border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-800">
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Project</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Client</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Sales Owner</th>
+                    {basePath === '/sales/head' && <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Sales Owner</th>}
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Marketing Owner</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Status</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Progress</th>
@@ -131,7 +131,7 @@ const MediaHeadProjectOverview = () => {
                           <p className="text-xs text-neutral-400">{project.projectCode}</p>
                         </td>
                         <td className="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">{project.client?.name || project.client?.company || '—'}</td>
-                        <td className="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">{salesOwnerName(project)}</td>
+                        {basePath === '/sales/head' && <td className="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">{salesOwnerName(project)}</td>}
                         <td className="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">{marketingOwnerName(project)}</td>
                         <td className="px-4 py-3">
                           <StatusBadge tone={STATUS_TONE[project.status] || 'neutral'} label={String(project.status || 'unknown').replace(/-/g, ' ')} />
@@ -147,7 +147,7 @@ const MediaHeadProjectOverview = () => {
                         <td className="px-4 py-3"><StatusBadge tone={health.tone} label={health.label} /></td>
                         <td className="px-4 py-3 text-xs text-neutral-500">{project.deadline ? new Date(project.deadline).toLocaleDateString() : '—'}</td>
                         <td className="px-4 py-3 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => navigate(`/sales/head/projects/${project._id}`)}>
+                          <Button variant="ghost" size="sm" onClick={() => navigate(`${basePath}/projects/${project._id}`)}>
                             Open <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                           </Button>
                         </td>

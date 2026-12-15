@@ -963,7 +963,7 @@ const MediaWorkspace = ({ activeSection, onSectionChange, selectedProjectId, onP
 
         {!effectiveProjectId ? (
           <section className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
-            {projectOptions.length ? `Select a project before creating a new ${String(config?.label || 'record').toLowerCase()}.` : 'No projects assigned to this account. Ask Sales Head to allocate a project before uploading files.'}
+            {projectOptions.length ? `Select a project before creating a new ${String(config?.label || 'record').toLowerCase()}.` : 'No projects assigned to this account. Ask the Marketing Head to allocate a project before uploading files.'}
             {!projectOptions.length ? <button type="button" onClick={() => projectsQuery.refetch()} className="ml-3 underline">Refresh projects</button> : null}
           </section>
         ) : null}

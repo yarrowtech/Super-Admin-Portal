@@ -1,12 +1,16 @@
 import React, { Suspense, lazy, useMemo } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import MediaHeadSidebar from './MediaHeadSidebar';
+import { buildMenuGroups } from './headNavigation';
 import { useSidebar } from '../../../context/SidebarContext';
 import MobilePortalNav from '../../common/MobilePortalNav';
 import { mediaModulesApi } from '../../../services/departmentModules';
 import { DepartmentTeamPage, DepartmentMessagesPage } from '../../shared/DepartmentCollabPages';
 import { getDepartmentTheme } from '../departmentTheme';
 
+const MarketingDashboard = lazy(() => import('../MediaDashboard'));
+const DigitalLibrary = lazy(() => import('../DigitalLibrary'));
+const CampaignPerformance = lazy(() => import('./MediaHeadCampaignPerformance'));
 const MediaHeadAssets = lazy(() => import('./MediaHeadAssets'));
 const MediaHeadDashboard = lazy(() => import('./MediaHeadDashboard'));
 const MediaHeadProjectList = lazy(() => import('./MediaHeadProjectList'));
@@ -58,14 +62,21 @@ const buildMobileItems = (department) => [
   { key: 'support', label: 'Support', icon: 'support_agent' },
 ];
 
-const VALID_VIEWS = new Set(buildMobileItems('sales').map((item) => item.key));
+
 
 const MediaHeadPortal = ({ department = 'sales' }) => {
   const { collapsed } = useSidebar();
   const navigate = useNavigate();
   const { view = 'dashboard' } = useParams();
   const theme = getDepartmentTheme(department);
-  const mediaHeadMobileItems = useMemo(() => buildMobileItems(department), [department]);
+  const marketing = department === 'marketing';
+  const [params] = useSearchParams();
+  const mediaHeadMobileItems = useMemo(() => {
+    const items = buildMobileItems(department);
+    if (!marketing) return items;
+    return [...buildMenuGroups(department).flatMap(group => group.items), ...items.filter(item => ['settings', 'support'].includes(item.key))];
+  }, [department, marketing]);
+  const validViews = new Set(mediaHeadMobileItems.map(item => item.key).filter(key => !key.includes(':')));
   // Lazy page factories are memoized per department: rebuilding them on every
   // render would remount the lazy component and refetch on each keystroke.
   const Pages = useMemo(() => ({
@@ -75,26 +86,46 @@ const MediaHeadPortal = ({ department = 'sales' }) => {
     Settings: makeSettingsPage(theme),
     Support: makeSupportPage(theme),
   }), [theme]);
-  const currentView = VALID_VIEWS.has(view) ? view : 'dashboard';
+  const currentView = validViews.has(view) ? view : 'dashboard';
+  const libraryKey = params.get('workspace') ? 'workspace:' + params.get('workspace')
+    : params.get('category') ? 'library:' + params.get('category') : 'library';
+  const activeKey = currentView === 'library' ? libraryKey : currentView;
   const setCurrentView = (nextView) => {
-    const safeView = VALID_VIEWS.has(nextView) ? nextView : 'dashboard';
+    if (marketing && (nextView === 'library' || nextView.startsWith('library:') || nextView.startsWith('workspace:'))) {
+      const query = new URLSearchParams();
+      if (params.get('project')) query.set('project', params.get('project'));
+      const [group, key] = nextView.split(':');
+      if (key) query.set(group === 'workspace' ? 'workspace' : 'category', key);
+      navigate({ pathname: theme.headBasePath + '/library', search: query.toString() });
+      return;
+    }
+    const safeView = validViews.has(nextView) ? nextView : 'dashboard';
     navigate(`${theme.headBasePath}/${safeView}`);
   };
 
   const renderContent = () => {
     switch (currentView) {
+      case 'campaigns':
+        return <CampaignPerformance />;
+      case 'library':
+        return <DigitalLibrary />;
       case 'dashboard':
+        if (marketing) {
+          return <MarketingDashboard onSectionChange={section => setCurrentView(
+            section === 'content' ? 'library:content' : section === 'assets' ? 'library' : section
+          )} />;
+        }
         return <MediaHeadDashboard onNavigate={setCurrentView} />;
       case 'projects':
-        return <MediaHeadProjectList />;
+        return <MediaHeadProjectList basePath={theme.headBasePath} />;
       case 'assets':
-        return <MediaHeadAssets />;
+        return <MediaHeadAssets basePath={theme.headBasePath} />;
       case 'overview':
-        return <MediaHeadProjectOverview />;
+        return <MediaHeadProjectOverview basePath={theme.headBasePath} />;
       case 'team-analytics':
         return <MediaHeadTeamAnalytics />;
       case 'deadlines':
-        return <MediaHeadDeadlineCenter />;
+        return <MediaHeadDeadlineCenter basePath={theme.headBasePath} />;
       case 'approvals':
         return <MediaHeadApprovalCenter />;
       case 'activity':
@@ -118,7 +149,7 @@ const MediaHeadPortal = ({ department = 'sales' }) => {
     }
   };
 
-  if (view && !VALID_VIEWS.has(view)) {
+  if (view && !validViews.has(view)) {
     return <Navigate to={`${theme.headBasePath}/dashboard`} replace />;
   }
 
@@ -135,11 +166,11 @@ const MediaHeadPortal = ({ department = 'sales' }) => {
           icon={theme.headIcon}
           items={mediaHeadMobileItems.map((item) => ({
             ...item,
-            active: currentView === item.key,
+            active: activeKey === item.key,
             onClick: () => setCurrentView(item.key),
           }))}
         />
-        <MediaHeadSidebar currentView={currentView} onViewChange={setCurrentView} department={department} />
+        <MediaHeadSidebar currentView={activeKey} onViewChange={setCurrentView} department={department} />
         <div className={`portal-content flex-1 overflow-x-hidden pt-16 transition-[margin] duration-300 ease-out-expo md:pt-0 ${collapsed ? 'md:ml-16' : 'md:ml-64'}`}>
           <Suspense fallback={<div className="m-4 h-72 animate-pulse rounded-xl bg-neutral-200 dark:bg-neutral-800" />}>
             {renderContent()}

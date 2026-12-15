@@ -50,6 +50,7 @@ const ensureSuperAdminDefaults = async () => {
     { role: 'media_head', portal: 'media', canAccess: true },
     { role: 'media_sales', portal: 'media', canAccess: true },
     { role: 'media_marketing', portal: 'media', canAccess: true },
+    { role: 'marketing_head', portal: 'media', canAccess: true },
     // Outsourcing
     { role: 'freelancer', portal: 'outsourcing', canAccess: true },
   ];

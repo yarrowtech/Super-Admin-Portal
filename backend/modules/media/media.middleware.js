@@ -34,7 +34,7 @@ const attachOptionalMediaProjectContext = asyncHandler(async (req, _res, next) =
 
 const canManageMedia = (req, res, next) => {
   const role = String(req.user?.role || '').toLowerCase();
-  if (['media_head', 'media_marketing', 'admin', 'super_admin'].includes(role)) {
+  if (['media_head', 'marketing_head', 'media_marketing', 'admin', 'super_admin'].includes(role)) {
     return next();
   }
   return res.status(403).json({ success: false, error: 'Role cannot manage media records' });
@@ -42,15 +42,15 @@ const canManageMedia = (req, res, next) => {
 
 const canViewMediaHead = (req, res, next) => {
   const role = String(req.user?.role || '').toLowerCase();
-  if (['media_head', 'ceo', 'admin', 'super_admin'].includes(role)) {
+  if (['media_head', 'marketing_head', 'ceo', 'admin', 'super_admin'].includes(role)) {
     return next();
   }
-  return res.status(403).json({ success: false, error: 'Role cannot access Sales Head views' });
+  return res.status(403).json({ success: false, error: 'Role cannot access department Head views' });
 };
 
 const canDecideApproval = (req, res, next) => {
   const role = String(req.user?.role || '').toLowerCase();
-  if (['media_head', 'ceo', 'admin', 'super_admin'].includes(role)) {
+  if (['media_head', 'marketing_head', 'ceo', 'admin', 'super_admin'].includes(role)) {
     return next();
   }
   return res.status(403).json({ success: false, error: 'Role cannot decide media approvals' });

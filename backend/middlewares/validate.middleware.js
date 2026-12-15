@@ -85,6 +85,7 @@ const registerValidation = [
       'media_head',
       'media_sales',
       'media_marketing',
+      'marketing_head',
       'finance',
       'finance_manager',
       'finance_employee',

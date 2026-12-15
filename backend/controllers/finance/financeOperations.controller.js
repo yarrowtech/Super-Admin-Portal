@@ -68,6 +68,10 @@ const getBudgets = handler(async req => {
   if (q.departmentId) filter.departmentId = id(q.departmentId);
   if (q.projectId) filter.projectId = id(q.projectId);
   if (q.fiscalYear) filter.fiscalYear = text(q.fiscalYear, 20);
+  // Archived budgets are closed history: excluded from the working list unless asked for,
+  // so the page shows what is actually being managed.
+  if (q.archived === 'true') filter.archivedAt = { $ne: null };
+  else if (q.archived !== 'all') filter.archivedAt = null;
   const budgets = await Budget.find(filter).sort({ fiscalYear: -1 }).limit(200).populate('projectId', 'name code');
   const result = [];
   for (const b of budgets) result.push(await W.budgetSnapshot(b, null));
@@ -225,7 +229,7 @@ const saveBudget = update => handler(req => transaction(async session => {
   const clash = budget.scope === 'project'
     ? { scope: 'project', projectId: budget.projectId, fiscalYear: budget.fiscalYear, financialPeriodId: budget.financialPeriodId || null }
     : { scope: { $ne: 'project' }, departmentId: budget.departmentId, fiscalYear: budget.fiscalYear, costCenterId: budget.costCenterId || null, financialPeriodId: budget.financialPeriodId || null };
-  if (await Budget.exists({ _id: { $ne: budget._id }, ...clash }).session(session)) fail(409, budget.scope === 'project' ? 'Budget already exists for this project and period' : 'Budget already exists for this department, cost center and period');
+  if (await Budget.exists({ _id: { $ne: budget._id }, archivedAt: null, ...clash }).session(session)) fail(409, budget.scope === 'project' ? 'Budget already exists for this project and period' : 'Budget already exists for this department, cost center and period');
   await budget.save({ session }); const snapshot = await W.refreshBudget(budget._id, session); await audit(req, 'budget_saved', budget, before, snapshot, session); return snapshot;
 }), update ? 200 : 201);
 // Adds to or removes from a budget's allocation, always with a reason. Reducing below
@@ -301,6 +305,45 @@ const approveBudgetBaseline = handler(async req => transaction(async session => 
   await budget.save({ session });
   const snapshot = await W.refreshBudget(budget._id, session);
   await audit(req, before.baseline?.approvedAt ? 'budget_rebaselined' : 'budget_baseline_approved', budget, before, { baseline: budget.baseline, reason }, session);
+  return snapshot;
+}));
+
+// Closes a budget without destroying it. Spend and reservations already booked against a
+// budget are reported history, so the row is never removed — archiving takes it out of the
+// working list and leaves the figures intact and auditable.
+const archiveBudget = handler(async req => transaction(async session => {
+  if (!head(req.user)) fail(403, 'Finance Head permission required');
+  const budget = await Budget.findById(id(req.params.id)).session(session);
+  if (!budget) fail(404, 'Budget not found');
+  const restore = req.body.restore === true;
+  if (!restore && budget.archivedAt) fail(409, 'This budget is already archived');
+  if (restore && !budget.archivedAt) fail(409, 'This budget is not archived');
+  const reason = text(req.body.reason, 500);
+  if (!restore && !reason) fail(422, 'Archiving a budget requires a reason');
+  // Restoring must not resurrect a duplicate: the period may have been re-budgeted since.
+  if (restore) {
+    const clash = budget.scope === 'project'
+      ? { scope: 'project', projectId: budget.projectId, fiscalYear: budget.fiscalYear, financialPeriodId: budget.financialPeriodId || null }
+      : { scope: { $ne: 'project' }, departmentId: budget.departmentId, fiscalYear: budget.fiscalYear, costCenterId: budget.costCenterId || null, financialPeriodId: budget.financialPeriodId || null };
+    if (await Budget.exists({ _id: { $ne: budget._id }, archivedAt: null, ...clash }).session(session)) {
+      fail(409, 'A live budget already covers this period. Archive that one before restoring this.');
+    }
+  }
+  const before = budget.toObject();
+  const actorName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim();
+  if (restore) {
+    budget.archivedAt = null; budget.archivedBy = null; budget.archivedByName = ''; budget.archiveReason = '';
+  } else {
+    budget.archivedAt = new Date(); budget.archivedBy = actor(req); budget.archivedByName = actorName; budget.archiveReason = reason;
+    budget.status = 'closed';
+  }
+  await budget.save({ session });
+  // Deliberately not routed through refreshBudget: it refuses any write on a hard-control
+  // budget that is already over its ceiling, and an over-budget department is exactly the
+  // case that most needs closing. Archiving changes no figures, so a read-only snapshot is
+  // both sufficient and safe here.
+  const snapshot = await W.budgetSnapshot(budget, session);
+  await audit(req, restore ? 'budget_restored' : 'budget_archived', budget, before, { reason }, session);
   return snapshot;
 }));
 
@@ -393,4 +436,4 @@ const saveJournal = update => handler(async req => transaction(async session => 
   await validateJournal(doc, session); await doc.save({ session }); await audit(req, 'journal_draft_saved', doc, before, doc.toObject(), session); return doc;
 }), update ? 200 : 201);
 const postJournalEntry = handler(async req => transaction(async session => { if (!head(req.user)) fail(403, 'Finance Head required'); const doc = await Journal.findById(id(req.params.id)).session(session); if (!doc) fail(404, 'Journal not found'); if (doc.status !== 'draft') fail(409, 'Journal already posted'); await validateJournal(doc, session); doc.status = 'posted'; doc.postedAt = new Date(); await doc.save({ session }); await audit(req, 'journal_posted', doc, { status: 'draft' }, { status: 'posted' }, session); return doc; }));
-module.exports = { createInvoice, updateInvoice, createInvoiceNote, createPayment, updatePayment, createExpense, updateExpense, updateFinanceRequestAction, getInvoices, getPayments, getExpenses, deleteInvoice, deleteExpense, getBudgets, getBudgetVariance, getProjectOptions, createBudget: saveBudget(false), updateBudget: saveBudget(true), adjustBudget, approveBudgetBaseline, setBudgetPhasing, bankList, bankImport, decideReview: handler(decision), createJournalEntry: saveJournal(false), updateJournalEntry: saveJournal(true), postJournalEntry, paging };
+module.exports = { createInvoice, updateInvoice, createInvoiceNote, createPayment, updatePayment, createExpense, updateExpense, updateFinanceRequestAction, getInvoices, getPayments, getExpenses, deleteInvoice, deleteExpense, getBudgets, getBudgetVariance, getProjectOptions, createBudget: saveBudget(false), updateBudget: saveBudget(true), adjustBudget, approveBudgetBaseline, archiveBudget, setBudgetPhasing, bankList, bankImport, decideReview: handler(decision), createJournalEntry: saveJournal(false), updateJournalEntry: saveJournal(true), postJournalEntry, paging };

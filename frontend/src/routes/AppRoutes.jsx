@@ -47,6 +47,8 @@ import {
   MediaProjectDetailPage,
   MediaHeadDashboardPage,
   MediaHeadProjectDetailPage,
+  MarketingHeadDashboardPage,
+  MarketingHeadProjectDetailPage,
   ProjectOverviewPage,
   SalesDashboardPage,
   SalesQueryPage,
@@ -210,6 +212,7 @@ const routeActivityMeta = (pathname) => {
   let modulePart = parts[1] || 'dashboard';
   if (portal === 'it' && parts[1] === 'dashboard') modulePart = parts[2] || 'overview';
   if (portal === 'sales' && parts[1] === 'head') modulePart = parts[2] || 'dashboard';
+  if (portal === 'marketing' && parts[1] === 'head') modulePart = parts[2] || 'dashboard';
   if (portal === 'marketing' && parts[1] === 'dashboard') modulePart = parts[2] || 'dashboard';
   if (portal === 'admin' && parts[1] === 'super-admin') portal = 'super-admin';
 
@@ -575,7 +578,7 @@ export default function AppRoutes() {
           path="/marketing/dashboard"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
-              <PrivateRoute roles={allow('media')}>
+              <PrivateRoute roles={allow('marketing')}>
                 <MediaDashboardPage />
               </PrivateRoute>
             </PortalRoute>
@@ -585,7 +588,7 @@ export default function AppRoutes() {
           path="/marketing/dashboard/projects/:projectSlug"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
-              <PrivateRoute roles={allow('media')}>
+              <PrivateRoute roles={allow('marketing')}>
                 <MediaProjectDetailPage />
               </PrivateRoute>
             </PortalRoute>
@@ -595,7 +598,7 @@ export default function AppRoutes() {
           path="/marketing/dashboard/:section"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
-              <PrivateRoute roles={allow('media')}>
+              <PrivateRoute roles={allow('marketing')}>
                 <MediaDashboardPage />
               </PrivateRoute>
             </PortalRoute>
@@ -605,7 +608,7 @@ export default function AppRoutes() {
           path="/sales/head/projects/:projectId"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
-              <PrivateRoute roles={allow('media_head')}>
+              <PrivateRoute roles={allow('sales_head')}>
                 <MediaHeadProjectDetailPage />
               </PrivateRoute>
             </PortalRoute>
@@ -615,8 +618,28 @@ export default function AppRoutes() {
           path="/sales/head/:view?"
           element={
             <PortalRoute portal={PORTALS.MEDIA}>
-              <PrivateRoute roles={allow('media_head')}>
+              <PrivateRoute roles={allow('sales_head')}>
                 <MediaHeadDashboardPage />
+              </PrivateRoute>
+            </PortalRoute>
+          }
+        />
+        <Route
+          path="/marketing/head/projects/:projectId"
+          element={
+            <PortalRoute portal={PORTALS.MEDIA}>
+              <PrivateRoute roles={allow('marketing_head')}>
+                <MarketingHeadProjectDetailPage />
+              </PrivateRoute>
+            </PortalRoute>
+          }
+        />
+        <Route
+          path="/marketing/head/:view?"
+          element={
+            <PortalRoute portal={PORTALS.MEDIA}>
+              <PrivateRoute roles={allow('marketing_head')}>
+                <MarketingHeadDashboardPage />
               </PrivateRoute>
             </PortalRoute>
           }

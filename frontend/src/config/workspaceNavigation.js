@@ -25,7 +25,11 @@ export const getWorkspaceNavigation = (user) => {
     destinations.push(item);
   };
   for (const workspace of workspaces.filter(item => canEnterPortal(user, item.portal))) {
-    const path = workspace.portal === 'sales' && user.role === 'media_sales' ? '/sales/dashboard' : workspace.path;
+    // Each department's workspace entry points at its head dashboard; employees
+    // are routed to their own dashboard instead.
+    let path = workspace.path;
+    if (workspace.portal === 'sales' && user.role === 'media_sales') path = '/sales/dashboard';
+    if (workspace.portal === 'marketing' && user.role === 'marketing_head') path = '/marketing/head/dashboard';
     add({ ...workspace, path, section: workspace.label, description: 'Open workspace' });
     if (['super-admin', 'ceo', 'sales', 'marketing'].includes(workspace.portal)) continue;
     const flatten = items => items.flatMap(item => item.children?.length ? flatten(item.children) : [item]);

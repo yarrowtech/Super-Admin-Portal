@@ -14,6 +14,7 @@ const ROLE_DEPARTMENT = Object.freeze({
   media_head: 'Sales',
   media_sales: 'Sales',
   media_marketing: 'Marketing',
+  marketing_head: 'Marketing',
   freelancer: 'Outsourcing',
 });
 
@@ -32,7 +33,8 @@ const getRoleDisplayName = (role) => {
     : code;
   if (code === 'media_head') return 'Sales Head';
   if (code === 'media_sales') return 'Sales Employee';
-  if (code === 'media_marketing') return 'Marketing';
+  if (code === 'media_marketing') return 'Marketing Employee';
+  if (code === 'marketing_head') return 'Marketing Head';
   if (code === 'freelancer') return 'Freelancer';
   if (code === 'admin' || code === 'super_admin') return code === 'super_admin' ? 'Super Admin' : 'Admin';
   if (code === 'ceo') return 'CEO';
@@ -45,8 +47,10 @@ const isRoleValidForDepartment = (role, department) => {
   const expected = ROLE_DEPARTMENT[String(role || '').trim().toLowerCase()];
   const requested = normalizeDepartment(department);
   if (normalizeDepartment(expected) === requested && expected) return true;
-  if (expected === 'Sales') return requested === 'media' || requested === 'media sales';
-  return expected === 'Marketing' && (requested === 'media' || requested === 'media marketing');
+  // Sales and Marketing both still live under the legacy 'media' department
+  // value on existing user records, so accept it for either side.
+  if (expected === 'Sales') return requested === 'media' || requested === 'media sales' || requested === 'sales';
+  return expected === 'Marketing' && (requested === 'media' || requested === 'media marketing' || requested === 'marketing');
 };
 
 const buildAccessCatalog = (roleCodes) => {

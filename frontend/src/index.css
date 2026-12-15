@@ -604,6 +604,34 @@ button {
   --portal-wash-far: rgba(124, 58, 237, 0.08);
 }
 
+/* ── Sales vs Marketing ───────────────────────────────────────────
+   Sales and Marketing are separate departments that share the single
+   backing 'media' portal grant, so both shells carry data-role='media'.
+   `data-department` splits them: Sales reads teal, Marketing violet.
+   The page wash is kept in step with each accent so a Sales screen never
+   shows a Marketing-tinted background (and vice versa). */
+.portal-shell[data-department='sales'] {
+  --portal-accent: #0f766e;
+  --portal-accent-soft: #ccfbf1;
+  --portal-accent-strong: #134e4a;
+
+  --portal-wash-near: rgba(15, 118, 110, 0.12);
+  --portal-wash-far: rgba(15, 118, 110, 0.08);
+}
+
+.portal-shell[data-department='marketing'] {
+  --portal-accent: #7c3aed;
+  --portal-accent-soft: #ede9fe;
+  --portal-accent-strong: #5b21b6;
+
+  --portal-wash-near: rgba(124, 58, 237, 0.12);
+  --portal-wash-far: rgba(124, 58, 237, 0.08);
+
+  /* The default indigo ring is too close to this violet to read as focus on an
+     active nav item, so Marketing uses a contrasting amber ring. */
+  --focus-ring: #b45309;
+}
+
 /* ── Dark-mode page wash ──────────────────────────────────────────
    Same hues as each portal above, at a lower alpha. These must come AFTER the light
    per-portal blocks: `.dark .portal-shell` and `.portal-shell[data-role=X]` have equal
@@ -652,6 +680,27 @@ button {
 .dark .portal-shell[data-role='media'] {
   --portal-wash-near: rgba(124, 58, 237, 0.07);
   --portal-wash-far: rgba(124, 58, 237, 0.05);
+}
+
+/* Dark-mode accents are lifted toward the light end of each hue so the
+   white-on-accent active nav state keeps AA contrast on near-black surfaces. */
+.dark .portal-shell[data-department='sales'] {
+  --portal-accent: #14b8a6;
+  --portal-accent-soft: rgba(20, 184, 166, 0.16);
+  --portal-accent-strong: #5eead4;
+
+  --portal-wash-near: rgba(20, 184, 166, 0.07);
+  --portal-wash-far: rgba(20, 184, 166, 0.05);
+}
+
+.dark .portal-shell[data-department='marketing'] {
+  --portal-accent: #a78bfa;
+  --portal-accent-soft: rgba(167, 139, 250, 0.16);
+  --portal-accent-strong: #c4b5fd;
+  --focus-ring: #fbbf24;
+
+  --portal-wash-near: rgba(167, 139, 250, 0.07);
+  --portal-wash-far: rgba(167, 139, 250, 0.05);
 }
 
 .dot-spinner {

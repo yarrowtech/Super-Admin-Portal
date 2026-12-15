@@ -101,6 +101,8 @@ router.post('/budgets', canControlFinance, financeController.createBudget);
 router.put('/budgets/:id', canControlFinance, financeController.updateBudget);
 router.post('/budgets/:id/adjust', canControlFinance, financeController.adjustBudget);
 router.post('/budgets/:id/baseline', canControlFinance, financeController.approveBudgetBaseline);
+// Archive/restore rather than DELETE: a budget with booked spend is reported history.
+router.post('/budgets/:id/archive', canControlFinance, financeController.archiveBudget);
 router.put('/budgets/:id/phasing', canControlFinance, financeController.setBudgetPhasing);
 router.get('/cost-centers', financeController.getCostCenters);
 router.post('/cost-centers', canControlFinance, financeController.createCostCenter);

@@ -15,13 +15,33 @@ const response = () => ({ statusCode: 200, status(code) { this.statusCode = code
 const request = role => ({ user: { id: 'test', role }, headers: {}, method: 'GET', originalUrl: '/test' });
 const frontend = file => fs.readFileSync(path.join(__dirname, '../../frontend/src', file), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/export /g, '');
 const context = vm.createContext({ baseRoleAccess: defaults });
-vm.runInContext(frontend('utils/rbac.js') + '\nthis.canAccess = canAccessPortal;', context);
+vm.runInContext(frontend('utils/rbac.js') + '\nthis.canAccess = canAccessPortal;\nthis.canEnter = canEnterPortal;', context);
 vm.runInContext(frontend('routes/routeHelpers.js') + '\nthis.home = getDefaultRoute;', context);
 vm.runInContext(frontend('hooks/usePermissions.js') + '\nthis.permission = hasUserPermission;', context);
 
 test('canonical role homes are consistent and accessible', () => {
-  const homes = { super_admin: '/admin/super-admin', admin: '/admin/dashboard', ceo: '/ceo/dashboard', hr: '/hr/dashboard', it_hr: '/hr/dashboard', it_manager: '/manager/dashboard', it_admin: '/it/dashboard', it_employee: '/employee/dashboard', finance_manager: '/finance/dashboard', finance_employee: '/finance/dashboard', law_head: '/law/dashboard', law_employee: '/law/dashboard', media_head: '/media/head/dashboard', media_sales: '/media/sales/dashboard', media_marketing: '/media/dashboard', freelancer: '/outsourcing/dashboard' };
+  const homes = { super_admin: '/admin/super-admin', admin: '/admin/dashboard', ceo: '/ceo/dashboard', hr: '/hr/dashboard', it_hr: '/hr/dashboard', it_manager: '/manager/dashboard', it_admin: '/it/dashboard', it_employee: '/employee/dashboard', finance_manager: '/finance/dashboard', finance_employee: '/finance/dashboard', law_head: '/law/dashboard', law_employee: '/law/dashboard', media_head: '/sales/head/dashboard', media_sales: '/sales/dashboard', marketing_head: '/marketing/head/dashboard', media_marketing: '/marketing/dashboard', freelancer: '/outsourcing/dashboard' };
   for (const [role, home] of Object.entries(homes)) assert.equal(context.home({ role }), home, role);
+});
+
+// Sales and Marketing are distinct departments sharing one 'media' portal
+// grant. Each role may enter only its own department's portal, so a Sales Head
+// cannot land on Marketing screens (or vice versa) even though both roles
+// resolve to PORTALS.MEDIA.
+test('sales and marketing roles cannot cross into each other\'s portal', () => {
+  const canEnter = (role, portal) => context.canEnter({ role }, portal);
+  for (const role of ['media_head', 'media_sales']) {
+    assert.equal(canEnter(role, 'sales'), true, `${role} -> sales`);
+    assert.equal(canEnter(role, 'marketing'), false, `${role} -> marketing`);
+  }
+  for (const role of ['marketing_head', 'media_marketing']) {
+    assert.equal(canEnter(role, 'marketing'), true, `${role} -> marketing`);
+    assert.equal(canEnter(role, 'sales'), false, `${role} -> sales`);
+  }
+  // Both departments still resolve to the shared backing portal grant.
+  for (const role of ['media_head', 'media_sales', 'marketing_head', 'media_marketing']) {
+    assert.equal(context.canAccess({ role }, 'media'), true, `${role} -> media`);
+  }
 });
 
 test('frontend and backend share all default portal decisions', () => {

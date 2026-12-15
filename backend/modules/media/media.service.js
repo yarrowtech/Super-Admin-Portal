@@ -15,7 +15,7 @@ const { notifyApprovalPending } = require('../../services/notificationTrigger.se
 // Roles empowered to decide any pending media approval step regardless of
 // which role the step itself is assigned to — kept in sync with
 // media.middleware.js's canDecideApproval.
-const MEDIA_APPROVAL_OVERRIDE_ROLES = ['media_head', 'ceo', 'admin', 'super_admin'];
+const MEDIA_APPROVAL_OVERRIDE_ROLES = ['media_head', 'marketing_head', 'ceo', 'admin', 'super_admin'];
 
 if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
   cloudinary.config({
@@ -380,7 +380,7 @@ const listMedia = async (query = {}, projectId, section) => {
 // Roles that see every registered project regardless of assignment — media_head
 // allocates projects to media_marketing users, so the head (and anyone above)
 // needs unrestricted visibility to do that allocation.
-const MEDIA_FULL_PROJECT_ACCESS_ROLES = ['media_head', 'ceo', 'admin', 'super_admin'];
+const MEDIA_FULL_PROJECT_ACCESS_ROLES = ['media_head', 'marketing_head', 'ceo', 'admin', 'super_admin'];
 
 const listProjects = async (query = {}, user = null) => {
   const { page, limit, skip } = withPagination(query);

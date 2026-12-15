@@ -8,7 +8,7 @@ const allowedRoles = new Set([
   'it_manager', 'it_admin', 'it_employee', 'it_hr',
   'finance_manager', 'finance_employee',
   'law_head', 'law_employee',
-  'media_head', 'media_sales', 'media_marketing',
+  'media_head', 'media_sales', 'marketing_head', 'media_marketing',
 ]);
 
 const extractCeoTeamMembers = (res = {}) => {

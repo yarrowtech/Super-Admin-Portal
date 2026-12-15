@@ -67,6 +67,9 @@ export const financeApi = {
   // Freezes the plan as approved, so later changes report as drift against it rather than
   // quietly re-planning to match the spend. Head-only.
   approveBudgetBaseline: (id, data, token) => apiClient.post(`/api/dept/finance/budgets/${id}/baseline`, data, token),
+  // Closes a budget without deleting it: spend booked against it stays reportable.
+  // Pass `{ restore: true }` to bring an archived budget back. Head-only.
+  archiveBudget: (id, data, token) => apiClient.post(`/api/dept/finance/budgets/${id}/archive`, data, token),
   // Spreads an annual allocation across 12 periods so variance is measured against the
   // plan to date. Head-only.
   setBudgetPhasing: (id, data, token) => apiClient.put(`/api/dept/finance/budgets/${id}/phasing`, data, token),

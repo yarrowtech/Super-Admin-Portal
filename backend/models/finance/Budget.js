@@ -108,6 +108,22 @@ budgetSchema.add({
   breachedAt: { type: Date, default: null },
 });
 
-budgetSchema.index({ departmentId: 1, fiscalYear: 1, costCenterId: 1, financialPeriodId: 1 }, { unique: true, partialFilterExpression: { departmentId: { $type: 'objectId' } } });
+// ── Archiving ───────────────────────────────────────────────────────────────
+// A budget is never hard-deleted: spend and reservations already booked against it are
+// reported history, and removing the row would leave that spend pointing at nothing.
+// Archiving closes it instead — hidden from the working list, fully preserved on the record.
+budgetSchema.add({
+  archivedAt: { type: Date, default: null, index: true },
+  archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  archivedByName: { type: String, default: '' },
+  archiveReason: { type: String, trim: true, maxlength: 500, default: '' },
+});
+
+// Uniqueness applies only to live budgets: once one is archived the department is free to
+// be given a replacement for the same period.
+budgetSchema.index(
+  { departmentId: 1, fiscalYear: 1, costCenterId: 1, financialPeriodId: 1 },
+  { unique: true, partialFilterExpression: { departmentId: { $type: 'objectId' }, archivedAt: null } },
+);
 
 module.exports = mongoose.models['FinanceBudget'] || mongoose.model('FinanceBudget', budgetSchema);

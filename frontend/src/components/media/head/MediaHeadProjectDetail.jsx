@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../context/AuthContext';
 import { departmentApi } from '../../../services/departments';
@@ -8,6 +8,7 @@ import { getProjectSlug } from '../../../config/projectNames';
 import StatusBadge from '../../common/StatusBadge';
 import Button from '../../common/Button';
 import ThemeToggleButton from '../../common/ThemeToggleButton';
+import { getDepartmentTheme } from '../departmentTheme';
 
 // Kept as its own theme constant, matching MediaHeadPortal.jsx. This page
 // stays visually decoupled from the Marketing project workspace
@@ -16,10 +17,12 @@ import ThemeToggleButton from '../../common/ThemeToggleButton';
 // visibility + edit rights to media_head, unmodified. The visual language
 // (gradient header, numbered sections, icon-chip stats) is deliberately
 // matched to MediaProjectDetail.jsx so both pages feel like one product.
-const MEDIA_THEME = {
-  '--portal-accent': '#0f766e',
-  '--portal-accent-soft': '#ccfbf1',
-  '--portal-accent-strong': '#134e4a',
+// Served to both the Sales Head and the Marketing Head, so the breadcrumb and
+// back-links follow whichever head portal the user actually came from rather
+// than always pointing at /sales/head.
+const useHeadDepartment = () => {
+  const { pathname } = useLocation();
+  return pathname.startsWith('/marketing/') ? 'marketing' : 'sales';
 };
 
 const arr = (value) => (Array.isArray(value) ? value : []);
@@ -159,6 +162,8 @@ const MediaHeadProjectDetail = () => {
   const { projectId } = useParams();
   const { token } = useAuth();
   const navigate = useNavigate();
+  const department = useHeadDepartment();
+  const theme = getDepartmentTheme(department);
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedMemberId, setSelectedMemberId] = useState('');
@@ -238,16 +243,17 @@ const MediaHeadProjectDetail = () => {
 
   return (
     <div
-      className="min-h-screen w-full bg-[linear-gradient(180deg,#f8fafc_0%,#eef6f4_45%,#f6f8fb_100%)] font-display text-neutral-800 dark:bg-none dark:bg-background-dark dark:text-neutral-100"
-      style={MEDIA_THEME}
+      className="portal-shell min-h-screen w-full bg-[linear-gradient(180deg,#f8fafc_0%,#f4f6f8_45%,#f6f8fb_100%)] font-display text-neutral-800 dark:bg-none dark:bg-background-dark dark:text-neutral-100"
+      data-role="media"
+      data-department={department}
     >
       <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <nav className="flex items-center gap-1.5 px-1 text-[12px] font-semibold text-neutral-400 dark:text-neutral-500">
-          <button type="button" onClick={() => navigate('/sales/head/dashboard')} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
-            Sales Head Portal
+          <button type="button" onClick={() => navigate(`${theme.headBasePath}/dashboard`)} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
+            {theme.headLabel} Portal
           </button>
           <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-          <button type="button" onClick={() => navigate('/sales/head/projects')} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
+          <button type="button" onClick={() => navigate(`${theme.headBasePath}/projects`)} className="transition-colors hover:text-neutral-600 dark:hover:text-neutral-300">
             Projects
           </button>
           {project ? (
@@ -276,7 +282,7 @@ const MediaHeadProjectDetail = () => {
                 <div className="flex min-w-0 items-start gap-3">
                   <button
                     type="button"
-                    onClick={() => navigate('/sales/head/projects')}
+                    onClick={() => navigate(`${theme.headBasePath}/projects`)}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-600 shadow-sm transition-all duration-200 hover:border-teal-300 hover:text-teal-700 hover:shadow-md active:scale-95 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300"
                     title="Back to Projects"
                   >

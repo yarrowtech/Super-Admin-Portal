@@ -1,10 +1,11 @@
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { canAccessPortal, PORTALS } from '../../../utils/rbac';
 import { useSidebar } from '../../../context/SidebarContext';
 import SidebarPortalIdentity from '../../common/SidebarPortalIdentity';
 import SidebarUserCard from '../../common/SidebarUserCard';
+import { getDepartmentTheme } from '../departmentTheme';
 
 const MiniTooltip = memo(({ label }) => (
   <span
@@ -16,38 +17,47 @@ const MiniTooltip = memo(({ label }) => (
   </span>
 ));
 
-const menuGroups = [
-  {
-    label: 'Department',
-    items: [
-      { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-      { key: 'projects', label: 'Projects', icon: 'folder_copy' },
-      { key: 'overview', label: 'Overview', icon: 'table_view' },
-      { key: 'team-analytics', label: 'Team Analytics', icon: 'insights' },
-      { key: 'deadlines', label: 'Deadlines', icon: 'event_upcoming' },
-    ],
-  },
-  {
-    label: 'Control',
-    items: [
-      { key: 'assets', label: 'Digital Asset Management', icon: 'perm_media' },
-      { key: 'approvals', label: 'Approvals', icon: 'fact_check' },
-      { key: 'activity', label: 'Activity', icon: 'history' },
-    ],
-  },
-  {
-    label: 'Workforce',
-    items: [
-      { key: 'tasks', label: 'Tasks', icon: 'task' },
-      { key: 'attendance', label: 'Attendance', icon: 'calendar_month' },
-      { key: 'jobs', label: 'Jobs', icon: 'work_outline' },
-      { key: 'team', label: 'Team', icon: 'group' },
-      { key: 'messages', label: 'Messages', icon: 'forum' },
-    ],
-  },
-];
+// Both heads share the same three-group rhythm (Department / Control /
+// Workforce) so the two portals feel like one product, but the Department
+// group's wording follows what each head actually oversees: a Sales Head
+// runs a pipeline and revenue, a Marketing Head runs campaigns and reach.
+const buildMenuGroups = (department) => {
+  const isMarketing = department === 'marketing';
+  return [
+    {
+      label: 'Department',
+      items: [
+        { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+        { key: 'projects', label: isMarketing ? 'Campaigns' : 'Projects', icon: isMarketing ? 'campaign' : 'folder_copy' },
+        { key: 'overview', label: 'Overview', icon: 'table_view' },
+        { key: 'team-analytics', label: 'Team Analytics', icon: 'insights' },
+        { key: 'deadlines', label: 'Deadlines', icon: 'event_upcoming' },
+      ],
+    },
+    {
+      label: 'Control',
+      items: [
+        { key: 'assets', label: 'Digital Asset Management', icon: 'perm_media' },
+        { key: 'approvals', label: 'Approvals', icon: 'fact_check' },
+        { key: 'activity', label: 'Activity', icon: 'history' },
+      ],
+    },
+    {
+      label: 'Workforce',
+      items: [
+        { key: 'tasks', label: 'Tasks', icon: 'task' },
+        { key: 'attendance', label: 'Attendance', icon: 'calendar_month' },
+        { key: 'jobs', label: 'Jobs', icon: 'work_outline' },
+        { key: 'team', label: 'Team', icon: 'group' },
+        { key: 'messages', label: 'Messages', icon: 'forum' },
+      ],
+    },
+  ];
+};
 
-const MediaHeadSidebar = ({ currentView = 'dashboard', onViewChange }) => {
+const MediaHeadSidebar = ({ currentView = 'dashboard', onViewChange, department = 'sales' }) => {
+  const theme = getDepartmentTheme(department);
+  const menuGroups = useMemo(() => buildMenuGroups(department), [department]);
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const { collapsed, toggle } = useSidebar();
@@ -67,8 +77,8 @@ const MediaHeadSidebar = ({ currentView = 'dashboard', onViewChange }) => {
       className={`fixed left-0 top-0 z-[1000] hidden h-screen shrink-0 flex-col overflow-hidden border-r border-neutral-200 bg-white shadow-sidebar transition-[width] duration-300 ease-out-expo dark:border-neutral-800 dark:bg-neutral-950 md:flex ${sidebarW}`}
     >
       <SidebarPortalIdentity
-        icon="workspace_premium"
-        title="Sales Portal"
+        icon={theme.headIcon}
+        title={theme.headPortalTitle}
         collapsed={collapsed}
         onToggleCollapse={toggle}
       />

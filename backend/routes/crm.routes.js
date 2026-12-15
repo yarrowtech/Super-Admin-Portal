@@ -22,7 +22,7 @@ const crmInfluencerImport = require('../services/crmInfluencerImport.service');
 const crmExport = require('../services/crmExport.service');
 const crmBulk = require('../services/crmBulk.service');
 
-const CRM_ROLES = ['admin', 'super_admin', 'superadmin', 'media_head', 'media_marketing', 'media_sales'];
+const CRM_ROLES = ['admin', 'super_admin', 'superadmin', 'media_head', 'marketing_head', 'media_marketing', 'media_sales'];
 
 const requireCRM = authorize(...CRM_ROLES);
 const requireAdmin = authorize('admin', 'super_admin', 'superadmin');

@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- Compatibility module exports route components and shared guard helpers. */
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { canAccessPortal, canEnterPortal, IT_PORTAL_ROLES, HR_PORTAL_ROLES, FINANCE_PORTAL_ROLES, MEDIA_PORTAL_ROLES, LAW_PORTAL_ROLES, EMPLOYEE_PORTAL_ROLES } from '../utils/rbac';
+import { canAccessPortal, canEnterPortal, IT_PORTAL_ROLES, HR_PORTAL_ROLES, FINANCE_PORTAL_ROLES, MEDIA_PORTAL_ROLES, SALES_PORTAL_ROLES, MARKETING_PORTAL_ROLES, SALES_HEAD_ROLES, MARKETING_HEAD_ROLES, LAW_PORTAL_ROLES, EMPLOYEE_PORTAL_ROLES } from '../utils/rbac';
 import Loader from '../components/common/Loader';
 
 export { getDefaultRoute as defaultRolePath } from '../routes/routeHelpers';
@@ -65,6 +65,13 @@ const DEPARTMENT_ROLE_GROUPS = {
   hr: HR_PORTAL_ROLES,
   finance: FINANCE_PORTAL_ROLES,
   media: MEDIA_PORTAL_ROLES,
+  // Sales and Marketing are separate departments: a Sales user must not reach
+  // Marketing screens and vice versa, so they get their own groups rather than
+  // both falling back to the combined MEDIA_PORTAL_ROLES.
+  sales: SALES_PORTAL_ROLES,
+  marketing: MARKETING_PORTAL_ROLES,
+  sales_head: SALES_HEAD_ROLES,
+  marketing_head: MARKETING_HEAD_ROLES,
   law: LAW_PORTAL_ROLES,
   employee: EMPLOYEE_PORTAL_ROLES,
 };

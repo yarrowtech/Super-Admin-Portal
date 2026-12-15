@@ -15,6 +15,7 @@
   "media_head": ["media"],
   "media_sales": ["media"],
   "media_marketing": ["media"],
+  "marketing_head": ["media"],
   "employee": ["employee"],
   "freelancer": ["outsourcing"]
 }

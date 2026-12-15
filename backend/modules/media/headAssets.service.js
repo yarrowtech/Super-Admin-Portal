@@ -40,7 +40,7 @@ async function getHeadAssets(query = {}) {
       stale: { $sum: { $cond: [{ $and: [{ $lt: ['$updatedAt', staleBefore] }, { $not: [{ $in: ['$approvalStatus', ['approved', 'rejected']] }] }] }, 1, 0] } },
     } }]),
   ]);
-  const users = await User.find({ $or: [{ role: { $in: ['media_marketing', 'media_head'] }, isActive: { $ne: false } }, { _id: { $in: [...creatorIds, ...editorIds].filter(Boolean) } }] })
+  const users = await User.find({ $or: [{ role: { $in: ['media_marketing', 'media_head', 'marketing_head'] }, isActive: { $ne: false } }, { _id: { $in: [...creatorIds, ...editorIds].filter(Boolean) } }] })
     .select('firstName lastName role isActive').sort({ firstName: 1, lastName: 1 }).lean();
   const projectMap = new Map(projects.map(project => [id(project), project]));
   const allocated = (project, userId) => !!userId && (id(project.projectManager) === userId || project.teamMembers.some(member => id(member.employee) === userId));

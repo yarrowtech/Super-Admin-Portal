@@ -27,6 +27,7 @@ const departmentWorkspace = (user) => {
   if (role.startsWith('it_')) return { label: 'Open IT workspace', path: '/it/dashboard', icon: 'memory' };
   if (role === 'media_head') return { label: 'Open Sales Portal', path: '/sales/head/dashboard', icon: 'trending_up' };
   if (role === 'media_sales') return { label: 'Open Sales Portal', path: '/sales/dashboard', icon: 'trending_up' };
+  if (role === 'marketing_head') return { label: 'Open Marketing Portal', path: '/marketing/head/dashboard', icon: 'campaign' };
   if (role === 'media_marketing') return { label: 'Open Marketing Portal', path: '/marketing/dashboard', icon: 'campaign' };
   return null;
 };

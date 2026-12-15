@@ -4,13 +4,7 @@ import { useSidebar } from '../../context/SidebarContext';
 import MobilePortalNav from '../common/MobilePortalNav';
 import SectionSidebar from '../common/SectionSidebar';
 
-export const MEDIA_THEME = {
-  '--portal-accent': '#0f766e',
-  '--portal-accent-soft': '#ccfbf1',
-  '--portal-accent-strong': '#134e4a',
-};
-
-export const SALES_NAV = [
+const SALES_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', description: 'Sales command view' },
   { id: 'project-overview', label: 'Project Overview', icon: 'folder_copy', description: 'Read-only project visibility' },
   { id: 'query', label: 'Query', icon: 'quiz', description: 'Field buyer questionnaire' },
@@ -44,7 +38,7 @@ const SalesPortalLayout = ({ activeId, children, bare = false }) => {
   return (
     <div
       className="portal-shell relative min-h-screen w-full overflow-hidden bg-[linear-gradient(180deg,#f8fafc_0%,#eef6f4_45%,#f6f8fb_100%)] text-neutral-900 dark:bg-none dark:bg-background-dark dark:text-neutral-100"
-      style={MEDIA_THEME}
+      data-department="sales"
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(15,118,110,0.12),transparent_26%),radial-gradient(circle_at_top_right,rgba(212,138,22,0.08),transparent_24%),radial-gradient(circle_at_bottom_left,rgba(15,23,42,0.05),transparent_26%)]" />
       <MobilePortalNav

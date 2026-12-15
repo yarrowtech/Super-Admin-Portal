@@ -238,7 +238,7 @@ exports.getDashboard = async (req, res) => {
 
 const SALES_MARKETING_ROLES = {
   sales: ['media_head', 'media_sales'],
-  marketing: ['media_marketing'],
+  marketing: ['marketing_head', 'media_marketing'],
 };
 
 const alignSalesMarketingDepartment = (user) => {

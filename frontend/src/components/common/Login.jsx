@@ -48,9 +48,10 @@ const defaultRolePath = (role, userMeta = {}, department = '') => {
       return '/hr/dashboard';
     case 'finance':
       return '/finance/dashboard';
+    case 'marketing_head':
+      return '/marketing/head/dashboard';
     case 'media':
     case 'media_marketing':
-    case 'marketing_head':
     case 'media_manager':
     case 'content_writer':
     case 'graphic_designer':

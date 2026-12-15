@@ -124,6 +124,43 @@ test('bank reconciliation matches only equal-amount unmatched deposits; imports 
   assert.equal(done.status, 'reconciled');
 });
 
+test('budgets: archive closes without deleting, frees the period, and restores', async () => {
+  const dept = await Department.create({ name: 'Archive Dept', code: 'ARCD' });
+  const created = await call(ctrl.createBudget, head, { departmentId: String(dept._id), fiscalYear: '2026', allocated: 500 });
+  assert.equal(created.statusCode, 201);
+  const budgetId = String(created.body.data._id);
+
+  // A reason is required: an archived budget disappears from the register, so why is recorded.
+  assert.equal((await call(ctrl.archiveBudget, head, {}, { id: budgetId })).statusCode, 422);
+  // Only the finance head may archive.
+  assert.equal((await call(ctrl.archiveBudget, emp, { reason: 'nope' }, { id: budgetId })).statusCode, 403);
+
+  const archived = await call(ctrl.archiveBudget, head, { reason: 'Department merged' }, { id: budgetId });
+  assert.equal(archived.statusCode, 200);
+  const stored = await Budget.findById(budgetId);
+  assert.ok(stored, 'archiving must not delete the record');
+  assert.ok(stored.archivedAt, 'archivedAt is stamped');
+  assert.equal(stored.archiveReason, 'Department merged');
+  assert.equal(stored.allocated, 500, 'the allocation is preserved for reporting');
+
+  // Archived budgets drop out of the working list but are reachable on request.
+  const live = await call(ctrl.getBudgets, head, {}, {}, { scope: 'department' });
+  assert.equal(live.body.data.some((b) => String(b._id) === budgetId), false, 'archived budget is hidden by default');
+  const archiveList = await call(ctrl.getBudgets, head, {}, {}, { scope: 'department', archived: 'true' });
+  assert.equal(archiveList.body.data.some((b) => String(b._id) === budgetId), true, 'archived budget is listed on request');
+
+  // Archiving frees the department/period so it can be re-budgeted.
+  const replacement = await call(ctrl.createBudget, head, { departmentId: String(dept._id), fiscalYear: '2026', allocated: 900 });
+  assert.equal(replacement.statusCode, 201, 'the period is free once the old budget is archived');
+
+  // Restoring must not produce two live budgets for the same period.
+  assert.equal((await call(ctrl.archiveBudget, head, { restore: true }, { id: budgetId })).statusCode, 409);
+  await call(ctrl.archiveBudget, head, { reason: 'undo' }, { id: String(replacement.body.data._id) });
+  const restored = await call(ctrl.archiveBudget, head, { restore: true }, { id: budgetId });
+  assert.equal(restored.statusCode, 200);
+  assert.equal((await Budget.findById(budgetId)).archivedAt, null, 'restore clears the archive stamp');
+});
+
 test('expenses: documents before verification, separate approver, budget cannot be exceeded', async () => {
   const dept = await Department.create({ name: 'Marketing T', code: 'MKTT' });
   const budget = await call(ctrl.createBudget, head, { departmentId: String(dept._id), fiscalYear: '2026', allocated: 1000, alertThreshold: 80 });

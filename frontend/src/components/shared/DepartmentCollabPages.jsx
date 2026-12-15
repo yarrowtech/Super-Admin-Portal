@@ -17,6 +17,9 @@ const DEPARTMENTS = {
   it: { label: 'IT', api: itApi, homePath: '/it/dashboard' },
   finance: { label: 'Finance', api: financeApi, homePath: '/finance/dashboard' },
   media: { label: 'Marketing', api: mediaCollabApi, homePath: '/marketing/dashboard' },
+  // 'marketing' is the canonical department key; 'media' is kept as the legacy
+  // alias so existing callers keep working. Both hit the same team endpoint.
+  marketing: { label: 'Marketing', api: mediaCollabApi, homePath: '/marketing/dashboard' },
   sales: { label: 'Sales', api: mediaCollabApi, homePath: '/sales/dashboard' },
 };
 
@@ -44,7 +47,7 @@ export const DepartmentTeamPage = ({ dept = 'law' }) => {
       <div className="portal-page-inner space-y-5">
         <PortalHeader
           title={`${cfg.label} Team`}
-          subtitle={['media', 'sales'].includes(dept) ? 'Sales and Marketing team directory' : `Everyone in the ${cfg.label} department`}
+          subtitle={['media', 'marketing', 'sales'].includes(dept) ? 'Sales and Marketing team directory' : `Everyone in the ${cfg.label} department`}
           icon="group"
           user={user}
           onRefresh={refetch}

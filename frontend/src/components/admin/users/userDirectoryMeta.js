@@ -38,7 +38,13 @@ export const departmentGroups = [
       { value: 'media_sales', label: 'Sales Employee' },
     ],
   },
-  { key: 'marketing', label: 'Marketing', icon: 'campaign', roles: ['media_marketing'], badge: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400' },
+  {
+    key: 'marketing', label: 'Marketing', icon: 'campaign', badge: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
+    subRoles: [
+      { value: 'marketing_head', label: 'Marketing Head' },
+      { value: 'media_marketing', label: 'Marketing Employee' },
+    ],
+  },
   {
     key: 'law', label: 'Law', icon: 'gavel', badge: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
     subRoles: [
@@ -62,6 +68,7 @@ export const ROLE_ICONS = {
   media_head: 'point_of_sale',
   media_sales: 'trending_up',
   media_marketing: 'campaign',
+  marketing_head: 'ads_click',
   law_head: 'gavel',
   law_employee: 'gavel',
   freelancer: 'person',

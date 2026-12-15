@@ -3023,9 +3023,10 @@ export const FinanceBudgetsPage = () => {
   // Department budgets fund running costs; project budgets fund delivery. They are separate
   // pots, so the page shows one dimension at a time rather than mixing the two totals.
   const [scope, setScope] = useState('department');
+  const [archivedView, setArchivedView] = useState(false);
   const { loading, error, data, refetch } = useAsync(async () => {
     const [budgetsRes, costCentersRes, catalogRes, projectsRes, varianceRes] = await Promise.all([
-      financeApi.getBudgets(token, { scope }),
+      financeApi.getBudgets(token, { scope, ...(archivedView ? { archived: 'true' } : {}) }),
       financeApi.getCostCenters(token),
       financeApi.getDepartmentCatalog(token),
       financeApi.getProjectCatalog(token).catch(() => null),
@@ -3038,7 +3039,7 @@ export const FinanceBudgetsPage = () => {
       projectCatalog: toList(unwrap(projectsRes)),
       variance: unwrap(varianceRes) || null,
     };
-  }, [token, scope], QK.finance.budgets());
+  }, [token, scope, archivedView], QK.finance.budgets());
   const isProjectScope = scope === 'project';
   const budgets = useMemo(() => data.budgets || [], [data.budgets]);
   const costCenters = data.costCenters || [];
@@ -3047,8 +3048,7 @@ export const FinanceBudgetsPage = () => {
   const projectOptions = [{ value: '', label: 'Select project' }, ...(data.projectCatalog || []).map((p) => ({ value: p._id, label: p.code ? `${p.name} (${p.code})` : p.name }))];
   const variance = data.variance;
 
-  // Worst first, so over-budget and at-risk departments are what you see.
-  const rankedBudgets = useMemo(() => [...budgets].sort((a, b) => budgetUsedPct(b) - budgetUsedPct(a)), [budgets]);
+
   const totals = useMemo(() => budgets.reduce((acc, b) => {
     const sides = costSides(b);
     acc.allocated += Number(b.allocated || 0);
@@ -3075,8 +3075,139 @@ export const FinanceBudgetsPage = () => {
   const [baselining, setBaselining] = useState(null);
   const [savingBaseline, setSavingBaseline] = useState(false);
   const [baselineError, setBaselineError] = useState('');
+  // ── Register controls ──────────────────────────────────────────────────────
+  // The create form lives in a modal so the register gets the full width; `view`
+  // switches between the ERP-style table and the utilization cards.
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [archiving, setArchiving] = useState(null);
+  const [savingArchive, setSavingArchive] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
+  const [view, setView] = useState('table');
+  const [search, setSearch] = useState('');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [sort, setSort] = useState({ key: 'used', dir: 'desc' });
   const closeBaseline = useCallback(() => { setBaselining(null); setBaselineError(''); }, []);
   const closeAdjust = useCallback(() => { setAdjusting(null); setAdjustError(''); }, [setAdjusting, setAdjustError]);
+
+  // Fiscal years actually present, so the filter never offers an empty year.
+  const fiscalYears = useMemo(
+    () => [...new Set(budgets.map((b) => String(b.fiscalYear)).filter(Boolean))].sort((a, b) => b.localeCompare(a)),
+    [budgets],
+  );
+
+  const budgetLabel = useCallback((b) => b.projectId?.name || b.department || '', []);
+
+  // Search → year → status → sort. Kept as one pass so the register, the card view
+  // and the result count can never disagree about what is being shown.
+  const visibleBudgets = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const filtered = budgets.filter((b) => {
+      if (query) {
+        const haystack = `${budgetLabel(b)} ${b.department || ''} ${b.projectId?.code || ''} ${b.fiscalYear || ''}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      if (yearFilter !== 'all' && String(b.fiscalYear) !== yearFilter) return false;
+      if (statusFilter !== 'all' && b.status !== statusFilter) return false;
+      return true;
+    });
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    const valueOf = (b) => {
+      switch (sort.key) {
+        case 'name': return budgetLabel(b).toLowerCase();
+        case 'fiscalYear': return String(b.fiscalYear || '');
+        case 'allocated': return Number(b.allocated || 0);
+        case 'spent': return Number(b.spent || 0);
+        case 'available': return Number(b.allocated || 0) - Number(b.spent || 0) - Number(b.reserved || 0);
+        default: return budgetUsedPct(b);
+      }
+    };
+    return [...filtered].sort((a, b) => {
+      const av = valueOf(a); const bv = valueOf(b);
+      if (typeof av === 'string') return av.localeCompare(bv) * dir;
+      return (av - bv) * dir;
+    });
+  }, [budgets, search, yearFilter, statusFilter, sort, budgetLabel]);
+
+  const filtersActive = search.trim() !== '' || yearFilter !== 'all' || statusFilter !== 'all';
+  const clearFilters = () => { setSearch(''); setYearFilter('all'); setStatusFilter('all'); };
+
+
+  // Clicking a header sorts by it; clicking the active one flips direction.
+  const toggleSort = useCallback((key) => {
+    setSort((prev) => (prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' || key === 'fiscalYear' ? 'asc' : 'desc' }));
+  }, []);
+
+  // A plain builder, not a component: these are rendered into `columns[].header`,
+  // and defining a component inside render would remount it on every keystroke.
+  const sortHeader = useCallback((label, sortKey, align = 'left') => (
+    <button
+      type="button"
+      onClick={() => toggleSort(sortKey)}
+      className={`flex w-full items-center gap-1 font-bold transition hover:text-neutral-900 dark:hover:text-neutral-100 ${align === 'right' ? 'justify-end' : ''}`}
+      aria-label={`Sort by ${label}`}
+    >
+      {label}
+      <span className={`material-symbols-outlined text-sm transition ${sort.key === sortKey ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'}`}>
+        {sort.key === sortKey && sort.dir === 'asc' ? 'arrow_upward' : 'arrow_downward'}
+      </span>
+    </button>
+  ), [sort, toggleSort]);
+
+  const budgetColumns = useMemo(() => [
+    {
+      key: 'name',
+      header: sortHeader(isProjectScope ? 'Project' : 'Department', 'name'),
+      render: (b) => (
+        <div className="min-w-0">
+          <p className="truncate font-semibold text-neutral-800 dark:text-neutral-100">{b.projectId?.name || b.department}</p>
+          {b.projectId?.name && <p className="truncate text-xs text-neutral-500">{b.department}</p>}
+        </div>
+      ),
+    },
+    { key: 'fiscalYear', header: sortHeader('FY', 'fiscalYear'), render: (b) => <span className="whitespace-nowrap text-neutral-700 dark:text-neutral-200">{b.fiscalYear}</span> },
+    { key: 'allocated', header: sortHeader('Allocated', 'allocated', 'right'), render: (b) => <div className="text-right font-semibold tabular-nums text-neutral-800 dark:text-neutral-100">{formatCurrency(b.allocated)}</div> },
+    { key: 'spent', header: sortHeader('Spent', 'spent', 'right'), render: (b) => <div className="text-right tabular-nums text-neutral-700 dark:text-neutral-200">{formatCurrency(b.spent)}</div> },
+    { key: 'reserved', header: <span className="block text-right font-bold">Reserved</span>, render: (b) => <div className="text-right tabular-nums text-neutral-700 dark:text-neutral-200">{formatCurrency(b.reserved)}</div> },
+    {
+      key: 'available',
+      header: sortHeader('Available', 'available', 'right'),
+      render: (b) => {
+        const available = Number(b.allocated || 0) - Number(b.spent || 0) - Number(b.reserved || 0);
+        return <div className={`text-right font-semibold tabular-nums ${available < 0 ? 'text-rose-600 dark:text-rose-300' : 'text-neutral-800 dark:text-neutral-100'}`}>{formatCurrency(available)}</div>;
+      },
+    },
+    {
+      key: 'used',
+      header: sortHeader('Used', 'used', 'right'),
+      render: (b) => {
+        const used = budgetUsedPct(b);
+        return (
+          <div className="flex items-center justify-end gap-2">
+            <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800 sm:block">
+              <div className={used >= 100 ? 'h-full bg-rose-500' : used >= 85 ? 'h-full bg-amber-500' : 'h-full bg-emerald-500'} style={{ width: `${Math.min(used, 100)}%` }} />
+            </div>
+            <span className="tabular-nums text-neutral-700 dark:text-neutral-200">{used.toFixed(0)}%</span>
+          </div>
+        );
+      },
+    },
+    { key: 'status', header: 'Status', render: (b) => <Pill value={b.status} label={humanizeStatus(b.status)} /> },
+  ], [sortHeader, isProjectScope]);
+
+  // Kebab-menu actions per row. Adjust changes the total (with a reason); Edit changes the
+  // plan around it; Archive closes it without destroying the spend history.
+  const budgetRowActions = useCallback((b) => (b.archivedAt ? [
+    { label: 'Restore budget', icon: 'restore', onClick: () => { setArchiveError(''); setArchiving({ budget: b, reason: '', restore: true }); } },
+  ] : [
+    { label: 'Adjust allocation', icon: 'tune', onClick: () => setAdjusting({ budget: b, allocated: b.allocated, reason: '', costType: 'variable' }) },
+    { label: 'Edit plan', icon: 'edit', onClick: () => { setEditError(''); setEditing({ budget: b, allocatedFixed: String(b.allocatedFixed ?? 0), allocatedVariable: String(b.allocatedVariable ?? 0), phasingMethod: b.phasingMethod === 'manual' ? 'manual' : (b.phasingMethod || 'none'), control: b.control || 'hard', tolerancePct: String(b.tolerancePct ?? 0), notes: b.notes || '' }); } },
+    { label: b.baselineView ? 'Re-approve baseline' : 'Approve baseline', icon: 'verified', onClick: () => setBaselining({ budget: b, reason: '', rebaseline: Boolean(b.baselineView) }) },
+    { label: 'Archive budget', icon: 'inventory_2', tone: 'danger', onClick: () => { setArchiveError(''); setArchiving({ budget: b, reason: '', restore: false }); } },
+  ]), []);
   // Budgets and cost centres are set by the finance head; the team sees them read-only.
   const isHead = useIsFinanceHead();
 
@@ -3113,6 +3244,7 @@ export const FinanceBudgetsPage = () => {
         notes: budgetForm.notes,
       }, token);
       setBudgetForm(emptyBudgetForm);
+      setCreating(false);
       setNotice(isProjectScope ? 'Project budget allocated. Costs booked to this project are now checked against it.' : 'Budget allocated. Expenses for this department are now checked against it.');
       refetch();
     } catch (err) {
@@ -3159,6 +3291,59 @@ export const FinanceBudgetsPage = () => {
     }
   };
 
+  // Edits the plan itself (split, control, tolerance, phasing, notes). Allocation changes
+  // still go through Adjust, which demands a reason and records it — this form keeps the
+  // total fixed so an increase can never slip through unexplained.
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    const fixed = Number(editing.allocatedFixed) || 0;
+    const variable = Number(editing.allocatedVariable) || 0;
+    const total = Math.round((fixed + variable) * 100) / 100;
+    const current = Math.round(Number(editing.budget.allocated || 0) * 100) / 100;
+    if (total !== current) {
+      setEditError(`Fixed + variable must equal the current allocation of ${formatCurrency(current)}. Use Adjust to change the total.`);
+      return;
+    }
+    setSavingEdit(true);
+    setEditError('');
+    try {
+      await financeApi.updateBudget(editing.budget._id, {
+        allocated: current,
+        allocatedFixed: fixed,
+        allocatedVariable: variable,
+        phasingMethod: editing.phasingMethod,
+        control: editing.control,
+        tolerancePct: Number(editing.tolerancePct) || 0,
+        notes: editing.notes,
+      }, token);
+      setNotice(`${budgetLabel(editing.budget)} budget updated.`);
+      setEditing(null);
+      refetch();
+    } catch (err) {
+      setEditError(err.message || 'Failed to update budget');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Archive, not delete: spend already booked against a budget is reported history.
+  const saveArchive = async () => {
+    const restoring = archiving.restore;
+    if (!restoring && !archiving.reason.trim()) { setArchiveError('Give a reason for archiving this budget.'); return; }
+    setSavingArchive(true);
+    setArchiveError('');
+    try {
+      await financeApi.archiveBudget(archiving.budget._id, restoring ? { restore: true } : { reason: archiving.reason.trim() }, token);
+      setNotice(`${budgetLabel(archiving.budget)} budget ${restoring ? 'restored' : 'archived'}.`);
+      setArchiving(null);
+      refetch();
+    } catch (err) {
+      setArchiveError(err.message || `Failed to ${restoring ? 'restore' : 'archive'} budget`);
+    } finally {
+      setSavingArchive(false);
+    }
+  };
+
   const saveCostCenter = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -3185,19 +3370,43 @@ export const FinanceBudgetsPage = () => {
         {error && <ErrorState description={error} onRetry={refetch} />}
         {notice && <Notice onDismiss={() => setNotice('')}>{notice}</Notice>}
 
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-white p-1 dark:border-neutral-700 dark:bg-neutral-900" role="tablist" aria-label="Budget dimension">
-          {[{ id: 'department', label: 'Department-wise', icon: 'apartment' }, { id: 'project', label: 'Project-wise', icon: 'folder_special' }].map((tab) => (
+        {/* Scope tabs and the primary action. The scope decides which pot is being
+            planned, so it stays the leftmost and largest control. */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-white p-1 dark:border-neutral-700 dark:bg-neutral-900" role="tablist" aria-label="Budget dimension">
+            {[{ id: 'department', label: 'Department-wise', icon: 'apartment' }, { id: 'project', label: 'Project-wise', icon: 'folder_special' }].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={scope === tab.id}
+                onClick={() => { setScope(tab.id); setBudgetForm(emptyBudgetForm); setFormError(''); clearFilters(); }}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${scope === tab.id ? 'bg-primary text-white' : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'}`}
+              >
+                <span className="material-symbols-outlined text-base">{tab.icon}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.id === 'project' ? 'Project' : 'Dept'}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Archived budgets are closed history, kept one click away rather than mixed in. */}
             <button
-              key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={scope === tab.id}
-              onClick={() => { setScope(tab.id); setBudgetForm(emptyBudgetForm); setFormError(''); }}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${scope === tab.id ? 'bg-primary text-white' : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800'}`}
+              onClick={() => { setArchivedView((v) => !v); clearFilters(); }}
+              aria-pressed={archivedView}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold transition ${archivedView ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200' : 'border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800'}`}
             >
-              <span className="material-symbols-outlined text-base">{tab.icon}</span>{tab.label}
+              <span className="material-symbols-outlined text-base">inventory_2</span>
+              {archivedView ? 'Viewing archive' : 'Archive'}
             </button>
-          ))}
+            {isHead && !archivedView && (
+              <Button type="button" variant="primary" size="sm" onClick={() => { setBudgetForm(emptyBudgetForm); setFormError(''); setCreating(true); }}>
+                <span className="material-symbols-outlined text-base">add</span>
+                New budget
+              </Button>
+            )}
+          </div>
         </div>
 
         <StatGrid
@@ -3239,11 +3448,15 @@ export const FinanceBudgetsPage = () => {
         )}
         <BudgetAlerts budgets={budgets} />
 
-        <div className={`grid grid-cols-1 gap-6 ${isHead ? 'lg:grid-cols-[1fr_1.7fr]' : ''}`}>
-          {!isHead ? null : (
-          <SectionCard
+        <div className="grid grid-cols-1 gap-6">
+          {/* Create lives in a modal so the register keeps the full width — the usual
+              ERP split between a read-heavy list and a task-focused entry form. */}
+          <Modal
+            open={isHead && creating}
+            onClose={() => { setCreating(false); setFormError(''); }}
             title={isProjectScope ? 'Allocate project budget' : 'Allocate department budget'}
             description={isProjectScope ? 'One budget per project per year' : 'One budget per department per year'}
+            className="max-w-2xl"
           >
             <form onSubmit={saveBudget} className="space-y-3">
               {isProjectScope && (
@@ -3322,42 +3535,87 @@ export const FinanceBudgetsPage = () => {
                 <textarea className={input} placeholder="Optional notes" rows={2} value={budgetForm.notes} onChange={(e) => setBudgetForm((p) => ({ ...p, notes: e.target.value }))} />
               </label>
               {formError && <p className="text-sm text-rose-600 dark:text-rose-300">{formError}</p>}
-              <Button type="submit" variant="primary" size="sm" disabled={submitting || Boolean(duplicateBudget)} fullWidth>{submitting ? 'Saving…' : 'Allocate budget'}</Button>
+              <div className="flex flex-col-reverse gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-700 sm:flex-row sm:justify-end">
+                <Button type="button" variant="outline" size="sm" onClick={() => { setCreating(false); setFormError(''); }}>Cancel</Button>
+                <Button type="submit" variant="primary" size="sm" disabled={submitting || Boolean(duplicateBudget)}>{submitting ? 'Saving…' : 'Allocate budget'}</Button>
+              </div>
             </form>
-
-            <div className="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-700">
-              <SectionHdr title="Add cost center" subtitle="Sub-divide a department's spend" />
-              <form onSubmit={saveCostCenter} className="space-y-2">
-                <Input label="Cost center name" placeholder="e.g. Regional Ops" value={costCenterForm.name} onChange={(e) => setCostCenterForm((p) => ({ ...p, name: e.target.value }))} required />
-                <div className="grid grid-cols-2 gap-2">
-                  <Input label="Code" placeholder="e.g. RO-01" value={costCenterForm.code} onChange={(e) => setCostCenterForm((p) => ({ ...p, code: e.target.value }))} />
-                  <Input label="Budget" type="number" min="0" value={costCenterForm.budget} onChange={(e) => setCostCenterForm((p) => ({ ...p, budget: e.target.value }))} />
-                </div>
-                <Select
-                  label="Department"
-                  value={costCenterForm.departmentId}
-                  onChange={(e) => setCostCenterForm((p) => ({ ...p, departmentId: e.target.value }))}
-                  options={departmentOptions}
-                />
-                <Button type="submit" variant="outline" size="sm" disabled={submitting} fullWidth>Add cost center</Button>
-              </form>
-            </div>
-          </SectionCard>
-          )}
+          </Modal>
 
           <SectionCard
-            title="Budget utilization"
-            description="Highest usage first"
+            title={archivedView ? 'Archived budgets' : 'Budget register'}
+            description={archivedView ? 'Closed budgets, kept for reporting' : `${visibleBudgets.length} of ${budgets.length} ${isProjectScope ? 'project' : 'department'} budget${budgets.length === 1 ? '' : 's'}`}
             action={(
-                  <div className="flex items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
-                    <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />Spent</span>
-                    <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" />Reserved</span>
-                  </div>
-                )}
+              <div className="flex items-center gap-1 rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700" role="group" aria-label="View mode">
+                {[{ id: 'table', icon: 'table_rows', label: 'Table' }, { id: 'cards', icon: 'view_agenda', label: 'Cards' }].map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setView(v.id)}
+                    aria-pressed={view === v.id}
+                    title={`${v.label} view`}
+                    className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold transition ${view === v.id ? 'bg-primary text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800'}`}
+                  >
+                    <span className="material-symbols-outlined text-sm">{v.icon}</span>
+                    <span className="hidden sm:inline">{v.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           >
-            {loading ? <SkeletonBlock variant="list" rows={4} /> : (
+            {/* Filter bar. Stacks on mobile, inline from sm up. */}
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+              <div className="min-w-0 flex-1 sm:max-w-xs">
+                <label className="mb-1.5 block text-xs font-bold text-neutral-600 dark:text-neutral-300" htmlFor="budget-search">Search</label>
+                <div className="relative">
+                  <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-base text-neutral-400">search</span>
+                  <input
+                    id="budget-search"
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={isProjectScope ? 'Project or code' : 'Department'}
+                    className={`${input} pl-9`}
+                  />
+                </div>
+              </div>
+              <div className="w-full sm:w-36">
+                <label className="mb-1.5 block text-xs font-bold text-neutral-600 dark:text-neutral-300" htmlFor="budget-year">Fiscal year</label>
+                <select id="budget-year" className={input} value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+                  <option value="all">All years</option>
+                  {fiscalYears.map((y) => <option key={y} value={y}>FY {y}</option>)}
+                </select>
+              </div>
+              <div className="w-full sm:w-40">
+                <label className="mb-1.5 block text-xs font-bold text-neutral-600 dark:text-neutral-300" htmlFor="budget-status">Status</label>
+                <select id="budget-status" className={input} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                  <option value="all">All statuses</option>
+                  {['over', 'at-risk', 'on-track', 'closed'].map((s) => <option key={s} value={s}>{humanizeStatus(s)}</option>)}
+                </select>
+              </div>
+              {filtersActive && (
+                <Button type="button" variant="outline" size="sm" onClick={clearFilters}>Clear</Button>
+              )}
+            </div>
+
+            {!loading && visibleBudgets.length === 0 && budgets.length > 0 && (
+              <EmptyState icon="filter_alt_off" title="No budgets match these filters" description="Clear the filters to see the full register." actionLabel="Clear filters" onAction={clearFilters} />
+            )}
+
+            {view === 'table' ? (
+              <DataTable
+                ariaLabel="Budget register"
+                loading={loading}
+                rows={visibleBudgets}
+                rowKey="_id"
+                emptyTitle={archivedView ? 'No archived budgets' : (isProjectScope ? 'No project budgets yet' : 'No department budgets yet')}
+                emptyDescription={archivedView ? 'Budgets you archive are kept here for reporting.' : (isProjectScope ? 'Allocate a project budget so costs booked to that project are checked against it.' : 'Allocate a budget so department expenses can be approved against it.')}
+                columns={budgetColumns}
+                rowActions={isHead ? budgetRowActions : undefined}
+              />
+            ) : loading ? <SkeletonBlock variant="list" rows={4} /> : (
               <div className="space-y-3">
-                {rankedBudgets.map((budget) => {
+                {visibleBudgets.map((budget) => {
                   const allocated = Number(budget.allocated || 0);
                   const spent = Number(budget.spent || 0);
                   const reserved = Number(budget.reserved || 0);
@@ -3418,7 +3676,7 @@ export const FinanceBudgetsPage = () => {
                     </div>
                   );
                 })}
-                {budgets.length === 0 && <EmptyState icon="account_balance_wallet" title={isProjectScope ? 'No project budgets yet' : 'No department budgets yet'} description={isProjectScope ? 'Allocate a project budget so costs booked to that project are checked against it.' : 'Allocate a budget so department expenses can be approved against it.'} />}
+                {visibleBudgets.length === 0 && budgets.length === 0 && <EmptyState icon="account_balance_wallet" title={archivedView ? 'No archived budgets' : (isProjectScope ? 'No project budgets yet' : 'No department budgets yet')} description={archivedView ? 'Budgets you archive are kept here for reporting.' : (isProjectScope ? 'Allocate a project budget so costs booked to that project are checked against it.' : 'Allocate a budget so department expenses can be approved against it.')} />}
               </div>
             )}
 
@@ -3478,7 +3736,16 @@ export const FinanceBudgetsPage = () => {
             )}
 
             <div className="mt-6">
-              <SectionHdr title="Cost Centers" />
+              <SectionHdr title="Cost Centers" subtitle="Sub-divide a department's spend" />
+              {isHead && (
+                <form onSubmit={saveCostCenter} className="mb-3 grid grid-cols-1 gap-2 rounded-xl border border-neutral-200 p-3 dark:border-neutral-700 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+                  <Input label="Name" placeholder="e.g. Regional Ops" value={costCenterForm.name} onChange={(e) => setCostCenterForm((p) => ({ ...p, name: e.target.value }))} required />
+                  <Input label="Code" placeholder="e.g. RO-01" value={costCenterForm.code} onChange={(e) => setCostCenterForm((p) => ({ ...p, code: e.target.value }))} />
+                  <Input label="Budget" type="number" min="0" value={costCenterForm.budget} onChange={(e) => setCostCenterForm((p) => ({ ...p, budget: e.target.value }))} />
+                  <Select label="Department" value={costCenterForm.departmentId} onChange={(e) => setCostCenterForm((p) => ({ ...p, departmentId: e.target.value }))} options={departmentOptions} />
+                  <Button type="submit" variant="outline" size="sm" disabled={submitting} fullWidth>Add cost center</Button>
+                </form>
+              )}
               <div className="space-y-2">
                 {costCenters.map((center) => (
                   <div key={center._id} className="flex items-center justify-between rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-700">
@@ -3571,6 +3838,107 @@ export const FinanceBudgetsPage = () => {
               <textarea className={input} rows={2} placeholder={baselining.rebaseline ? 'e.g. Revised plan approved by the board in Q3' : 'Optional note'} value={baselining.reason} onChange={(e) => setBaselining((p) => ({ ...p, reason: e.target.value }))} />
             </label>
             {baselineError && <p className="text-sm text-rose-600 dark:text-rose-300">{baselineError}</p>}
+          </div>
+        )}
+      </Modal>
+
+      {/* Edit the plan around the allocation. The total is deliberately read-only here:
+          changing it belongs to Adjust, which records a reason against the budget. */}
+      <Modal
+        open={Boolean(editing)}
+        onClose={() => { setEditing(null); setEditError(''); }}
+        title={editing ? `Edit plan · ${editing.budget.projectId?.name || editing.budget.department}` : ''}
+        description={editing ? `FY ${editing.budget.fiscalYear} · ${formatCurrency(editing.budget.allocated)} allocated` : ''}
+        className="sm:max-w-lg"
+      >
+        {editing && (
+          <form onSubmit={saveEdit} className="space-y-3">
+            <div className="rounded-xl bg-neutral-50 px-3 py-2 text-xs text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300">
+              The total allocation stays at <strong>{formatCurrency(editing.budget.allocated)}</strong>. To change it, use <strong>Adjust allocation</strong> — that records the change and its reason.
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Input label="Fixed allocation" type="number" min="0" step="0.01" value={editing.allocatedFixed} onChange={(e) => setEditing((p) => ({ ...p, allocatedFixed: e.target.value }))} helperText="Rent, salaries, licences" />
+              <Input label="Variable allocation" type="number" min="0" step="0.01" value={editing.allocatedVariable} onChange={(e) => setEditing((p) => ({ ...p, allocatedVariable: e.target.value }))} helperText="Materials, travel, per-unit work" />
+            </div>
+            {(() => {
+              const total = (Number(editing.allocatedFixed) || 0) + (Number(editing.allocatedVariable) || 0);
+              const target = Number(editing.budget.allocated || 0);
+              const matches = Math.round(total * 100) === Math.round(target * 100);
+              return (
+                <div className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm ${matches ? 'bg-neutral-50 dark:bg-neutral-800/60' : 'bg-rose-50 text-rose-700 dark:bg-rose-900/20 dark:text-rose-200'}`}>
+                  <span className="font-semibold">Split total</span>
+                  <span className="font-black tabular-nums">{formatCurrency(total)}{!matches && ` ≠ ${formatCurrency(target)}`}</span>
+                </div>
+              );
+            })()}
+            <Select
+              label="Phase across the year"
+              value={editing.phasingMethod}
+              onChange={(e) => setEditing((p) => ({ ...p, phasingMethod: e.target.value }))}
+              options={[
+                { value: 'even', label: 'Even — spread equally over 12 months' },
+                { value: 'none', label: 'No phasing — annual total only' },
+                ...(editing.budget.phasingMethod === 'manual' ? [{ value: 'manual', label: 'Manual — keep the hand-built profile' }] : []),
+              ]}
+              helperText="Phasing is what lets spend be judged against the plan to date."
+            />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Select
+                label="Overspend control"
+                value={editing.control}
+                onChange={(e) => setEditing((p) => ({ ...p, control: e.target.value }))}
+                options={[{ value: 'hard', label: 'Hard — block it' }, { value: 'soft', label: 'Soft — allow, flag it' }]}
+              />
+              <Input label="Tolerance %" type="number" min="0" max="50" step="0.5" value={editing.tolerancePct} onChange={(e) => setEditing((p) => ({ ...p, tolerancePct: e.target.value }))} helperText="Overrun allowed first" />
+            </div>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-bold text-neutral-700 dark:text-neutral-200">Notes</span>
+              <textarea className={input} rows={2} value={editing.notes} onChange={(e) => setEditing((p) => ({ ...p, notes: e.target.value }))} />
+            </label>
+            {editError && <p className="text-sm text-rose-600 dark:text-rose-300">{editError}</p>}
+            <div className="flex flex-col-reverse gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-700 sm:flex-row sm:justify-end">
+              <Button type="button" variant="secondary" size="sm" onClick={() => { setEditing(null); setEditError(''); }}>Cancel</Button>
+              <Button type="submit" variant="primary" size="sm" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Archive, not delete: the spend booked against a budget stays reportable. */}
+      <Modal
+        open={Boolean(archiving)}
+        onClose={() => { setArchiving(null); setArchiveError(''); }}
+        title={archiving ? `${archiving.restore ? 'Restore' : 'Archive'} · ${archiving.budget.projectId?.name || archiving.budget.department}` : ''}
+        description={archiving ? `FY ${archiving.budget.fiscalYear} · ${formatCurrency(archiving.budget.allocated)} allocated` : ''}
+        className="sm:max-w-lg"
+        footer={archiving && (
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => { setArchiving(null); setArchiveError(''); }}>Cancel</Button>
+            <Button type="button" variant={archiving.restore ? 'primary' : 'danger'} size="sm" disabled={savingArchive} onClick={saveArchive}>
+              {savingArchive ? 'Saving…' : archiving.restore ? 'Restore budget' : 'Archive budget'}
+            </Button>
+          </div>
+        )}
+      >
+        {archiving && (
+          <div className="space-y-3">
+            <p className="text-sm text-neutral-600 dark:text-neutral-300">
+              {archiving.restore
+                ? 'This returns the budget to the working register. It will be checked against new costs again.'
+                : 'Archiving closes this budget and removes it from the register. Nothing is deleted — the allocation, the spend booked against it and its adjustment history stay on record and keep reporting.'}
+            </p>
+            {!archiving.restore && (Number(archiving.budget.spent || 0) > 0 || Number(archiving.budget.reserved || 0) > 0) && (
+              <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                This budget has {formatCurrency(archiving.budget.spent)} spent and {formatCurrency(archiving.budget.reserved)} reserved against it. Those figures stay in reports after archiving.
+              </div>
+            )}
+            {!archiving.restore && (
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-bold text-neutral-700 dark:text-neutral-200">Reason<span className="text-rose-600 dark:text-rose-300">*</span></span>
+                <textarea className={input} rows={2} placeholder="e.g. Department merged into Operations for FY2027" value={archiving.reason} onChange={(e) => setArchiving((p) => ({ ...p, reason: e.target.value }))} />
+              </label>
+            )}
+            {archiveError && <p className="text-sm text-rose-600 dark:text-rose-300">{archiveError}</p>}
           </div>
         )}
       </Modal>

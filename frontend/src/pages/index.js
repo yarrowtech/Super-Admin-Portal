@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import React, { lazy } from 'react';
 
 // ── Eager: tiny pages needed before auth check ──────────────────────────────
 export { default as LoginPage } from '../components/common/Login';
@@ -67,8 +67,13 @@ export const OutsourcingEdifyEightTeachersPage = lazy(() => import('../component
 export const MediaDashboardPage = lazy(() => import('../components/media/MediaPortal'));
 export const MediaPortalPage    = MediaDashboardPage;
 export const MediaProjectDetailPage = lazy(() => import('../components/media/MediaProjectDetail'));
-export const MediaHeadDashboardPage = lazy(() => import('../components/media/head/MediaHeadPortal'));
+// The head portal shell is shared by both departments and selects its labels,
+// accent and route prefix from the `department` prop — bound here so each route
+// gets the right one.
+export const MediaHeadDashboardPage = lazy(() => import('../components/media/head/MediaHeadPortal').then(m => ({ default: () => React.createElement(m.default, { department: 'sales' }) })));
 export const MediaHeadProjectDetailPage = lazy(() => import('../components/media/head/MediaHeadProjectDetail'));
+export const MarketingHeadDashboardPage = lazy(() => import('../components/media/head/MediaHeadPortal').then(m => ({ default: () => React.createElement(m.default, { department: 'marketing' }) })));
+export const MarketingHeadProjectDetailPage = lazy(() => import('../components/media/head/MediaHeadProjectDetail'));
 export const ProjectOverviewPage = lazy(() => import('../components/shared/ProjectOverviewPage'));
 
 // Employee portal

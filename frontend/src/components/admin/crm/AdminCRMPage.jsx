@@ -1528,9 +1528,10 @@ function SettingsModule() {
   ];
   const PERMISSIONS = [
     ['Super Admin / Admin', 'Full CRM access — all departments, all records, all settings'],
-    ['media_head',          'Media CRM records — clients, follow-ups, communications'],
-    ['media_marketing',     'Marketing CRM records'],
-    ['media_sales',         'Marketing context — clients and follow-ups'],
+    ['Sales Head',          'Sales CRM records — clients, follow-ups, communications'],
+    ['Sales Employee',      'Sales context — clients and follow-ups'],
+    ['Marketing Head',      'Marketing CRM records — campaigns, clients, follow-ups'],
+    ['Marketing Employee',  'Marketing CRM records'],
     ['CRM Viewer (future)', 'Read-only access to assigned records'],
   ];
   return (

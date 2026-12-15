@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { departmentThemeVars, getDepartmentTheme } from './departmentTheme';
 import { useSidebar } from '../../context/SidebarContext';
 import { departmentApi } from '../../services/departments';
 import MobilePortalNav from '../common/MobilePortalNav';
@@ -13,11 +14,11 @@ import { DepartmentTeamPage, DepartmentMessagesPage } from '../shared/Department
 import { mediaModulesApi } from '../../services/departmentModules';
 
 const DigitalLibrary = lazy(() => import('./DigitalLibrary'));
-const MediaTasksPage = lazy(() => import('../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Marketing Tasks" description="The Sales Head assigns and manages work items; team members update their own progress." manageRoles={['media_head', 'admin', 'super_admin', 'superadmin']} /> })));
-const MediaAttendancePage = lazy(() => import('../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Media" /> })));
+const MediaTasksPage = lazy(() => import('../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Marketing Tasks" description="The Marketing Head assigns and manages work items; team members update their own progress." manageRoles={['marketing_head', 'admin', 'super_admin', 'superadmin']} /> })));
+const MediaAttendancePage = lazy(() => import('../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Marketing" /> })));
 
-const MediaSettingsPage = lazy(() => import('../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Marketing" accentColor="#0f766e" /> })));
-const MediaSupportPage = lazy(() => import('../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Marketing" accentColor="#0f766e" /> })));
+const MediaSettingsPage = lazy(() => import('../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Marketing" accentColor={MARKETING_THEME.accent} /> })));
+const MediaSupportPage = lazy(() => import('../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Marketing" accentColor={MARKETING_THEME.accent} /> })));
 
 const DEPT_ONLY_SECTIONS = new Set(['team', 'messages']);
 const PROJECT_STORAGE_KEY = 'activeProjectId';
@@ -31,11 +32,10 @@ const readStoredProjectId = () => {
     return '';
   }
 };
-const MEDIA_THEME = {
-  '--portal-accent': '#0f766e',
-  '--portal-accent-soft': '#ccfbf1',
-  '--portal-accent-strong': '#134e4a',
-};
+// Marketing's own accent, distinct from Sales' teal so the two departments are
+// never mistaken for each other. Sourced from the shared department theme.
+const MEDIA_THEME = departmentThemeVars('marketing');
+const MARKETING_THEME = getDepartmentTheme('marketing');
 
 // Section is now driven entirely by the URL path (/marketing/dashboard/:section)
 // instead of a ?section= query param + localStorage restore. The URL is the
@@ -158,10 +158,10 @@ const MediaPortal = () => {
 
   return (
     <div
-      className="portal-shell relative min-h-screen w-full overflow-hidden bg-[linear-gradient(180deg,#f8fafc_0%,#eef6f4_45%,#f6f8fb_100%)] text-neutral-900 dark:bg-none dark:bg-background-dark dark:text-neutral-100"
-      style={MEDIA_THEME}
+      className="portal-shell relative min-h-screen w-full overflow-hidden bg-[linear-gradient(180deg,#f8fafc_0%,#f3f0fd_45%,#f6f8fb_100%)] text-neutral-900 dark:bg-none dark:bg-background-dark dark:text-neutral-100"
+      data-department="marketing"
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(15,118,110,0.12),transparent_26%),radial-gradient(circle_at_top_right,rgba(212,138,22,0.1),transparent_24%),radial-gradient(circle_at_bottom_left,rgba(15,23,42,0.05),transparent_26%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(124,58,237,0.12),transparent_26%),radial-gradient(circle_at_top_right,rgba(212,138,22,0.1),transparent_24%),radial-gradient(circle_at_bottom_left,rgba(15,23,42,0.05),transparent_26%)]" />
       <MobilePortalNav
         title="Marketing Portal"
         subtitle="Creative operations command center"

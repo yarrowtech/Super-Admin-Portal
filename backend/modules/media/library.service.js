@@ -4,7 +4,7 @@ const Project = require('../../models/common/Project');
 const User = require('../../models/auth/User');
 const { CATEGORIES, KIND_EXPRESSION } = require('./library.catalog');
 const { writeAuditTrail } = require('../../services/auditTrail.service');
-const fullRoles = ['media_head', 'admin', 'super_admin', 'ceo'];
+const fullRoles = ['media_head', 'marketing_head', 'admin', 'super_admin', 'ceo'];
 const oid = value => new mongoose.Types.ObjectId(value);
 const uid = user => String(user?._id || user?.id || '');
 const fail = (message, statusCode = 400) => { const error = new Error(message); error.statusCode = statusCode; throw error; };
@@ -169,7 +169,7 @@ async function action(user, id, payload) {
   if (payload.action === 'favorite') {
     await Media.updateOne({ _id: id }, payload.enabled ? { $addToSet: { favoriteBy: userId } } : { $pull: { favoriteBy: userId } }, { timestamps: false }); return detail(user, id);
   }
-  if (!['media_marketing', 'media_head', 'admin', 'super_admin'].includes(user.role)) fail('This role cannot change library records.', 403);
+  if (!['media_marketing', 'media_head', 'marketing_head', 'admin', 'super_admin'].includes(user.role)) fail('This role cannot change library records.', 403);
   if (record.deletedAt && payload.action !== 'restore') fail('Restore this item from Trash first.', 409);
   if (payload.action === 'share') {
     if (!record.canShare) fail('Sharing is disabled for this item.', 403);

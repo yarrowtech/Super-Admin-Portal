@@ -46,7 +46,7 @@ const preferredRoleRoute = (user) => {
     finance_employee: '/finance/dashboard',
     media: '/marketing/dashboard',
     media_marketing: '/marketing/dashboard',
-    marketing_head: '/marketing/dashboard',
+    marketing_head: '/marketing/head/dashboard',
     media_manager: '/marketing/dashboard',
     content_writer: '/marketing/dashboard',
     graphic_designer: '/marketing/dashboard',
@@ -62,6 +62,9 @@ const preferredRoleRoute = (user) => {
 
   if (role === 'media_head') {
     return '/sales/head/dashboard';
+  }
+  if (role === 'marketing_head') {
+    return '/marketing/head/dashboard';
   }
   if (role === 'media_sales') {
     return '/sales/dashboard';

@@ -3,7 +3,7 @@ import SalesPortalLayout from './SalesPortalLayout';
 import TaskWorkspace from '../../features/tasks/TaskWorkspace';
 import DepartmentAttendance from '../shared/DepartmentAttendance';
 import { DepartmentTeamPage, DepartmentMessagesPage } from '../shared/DepartmentCollabPages';
-import { mediaModulesApi } from '../../services/departmentModules';
+import { salesModulesApi } from '../../services/departmentModules';
 
 const MEDIA_TASK_MANAGERS = ['media_head', 'admin', 'super_admin', 'superadmin'];
 
@@ -11,17 +11,17 @@ const MEDIA_TASK_MANAGERS = ['media_head', 'admin', 'super_admin', 'superadmin']
 // media modules scope), so these reuse the shared Media components as-is.
 export const SalesTasksPage = () => (
   <SalesPortalLayout activeId="tasks">
-    <TaskWorkspace portal="media" icon="task" title="My Tasks" description="Track and update the work assigned to you." manageRoles={MEDIA_TASK_MANAGERS} />
+    <TaskWorkspace portal="sales" icon="task" title="My Tasks" description="Track and update the work assigned to you." manageRoles={MEDIA_TASK_MANAGERS} />
   </SalesPortalLayout>
 );
 
 export const SalesAttendancePage = () => (
   <SalesPortalLayout activeId="attendance">
-    <DepartmentAttendance api={mediaModulesApi} portalLabel="My" />
+    <DepartmentAttendance api={salesModulesApi} portalLabel="My" writeRoles={MEDIA_TASK_MANAGERS} />
   </SalesPortalLayout>
 );
 
-// Media-only Team directory and Messages (backend restricts both to the Media department's roles).
+
 export const SalesTeamPage = () => (
   <SalesPortalLayout activeId="team">
     <DepartmentTeamPage dept="sales" />

@@ -11,11 +11,11 @@ import MediaDashboard from './MediaDashboard';
 import MediaWorkspace, { MEDIA_SECTIONS } from './MediaWorkspace';
 import EmployeeProfilePage from '../shared/EmployeeProfilePage';
 import { DepartmentTeamPage, DepartmentMessagesPage } from '../shared/DepartmentCollabPages';
-import { mediaModulesApi } from '../../services/departmentModules';
+import { marketingModulesApi } from '../../services/departmentModules';
 
 const DigitalLibrary = lazy(() => import('./DigitalLibrary'));
-const MediaTasksPage = lazy(() => import('../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="media" icon="task" title="Marketing Tasks" description="The Marketing Head assigns and manages work items; team members update their own progress." manageRoles={['marketing_head', 'admin', 'super_admin', 'superadmin']} /> })));
-const MediaAttendancePage = lazy(() => import('../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={mediaModulesApi} portalLabel="Marketing" /> })));
+const MediaTasksPage = lazy(() => import('../../features/tasks/TaskWorkspace').then((m) => ({ default: () => <m.default portal="marketing" icon="task" title="Marketing Tasks" description="The Marketing Head assigns and manages work items; team members update their own progress." manageRoles={['marketing_head', 'admin', 'super_admin', 'superadmin']} /> })));
+const MediaAttendancePage = lazy(() => import('../shared/DepartmentAttendance').then((m) => ({ default: () => <m.default api={marketingModulesApi} portalLabel="Marketing" writeRoles={['marketing_head', 'admin', 'super_admin', 'superadmin']} /> })));
 
 const MediaSettingsPage = lazy(() => import('../shared/PortalSettingsPage').then((m) => ({ default: () => <m.default portalLabel="Marketing" accentColor={MARKETING_THEME.accent} /> })));
 const MediaSupportPage = lazy(() => import('../shared/PortalSupportPage').then((m) => ({ default: () => <m.default portal="media" portalLabel="Marketing" accentColor={MARKETING_THEME.accent} /> })));
@@ -195,9 +195,9 @@ const MediaPortal = () => {
             <MediaAttendancePage />
           </Suspense>
         ) : activeSection === 'team' ? (
-          <DepartmentTeamPage dept="media" />
+          <DepartmentTeamPage dept="marketing" />
         ) : activeSection === 'messages' ? (
-          <DepartmentMessagesPage dept="media" homePath="/marketing/dashboard" />
+          <DepartmentMessagesPage dept="marketing" homePath="/marketing/dashboard" />
         ) : activeSection === 'settings' ? (
           <Suspense fallback={<div className="m-4 h-72 animate-pulse rounded-xl bg-neutral-200 dark:bg-neutral-800" />}>
             <MediaSettingsPage />

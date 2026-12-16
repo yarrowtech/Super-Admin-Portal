@@ -8,6 +8,7 @@ import SalesPortalLayout from './SalesPortalLayout';
 import VendorQuestionnaireForm from './VendorQuestionnaireForm';
 import SalesFormShare from './SalesFormShare';
 import GenericQuestionForm from './GenericQuestionForm';
+import PosColdCallForm from './PosColdCallForm';
 import { SubmissionDetailModal } from './salesSubmissionShared';
 import { formatDate, projectDisplay } from './salesSubmissionUtils';
 import { loadDraft, clearDraft, clearDraftsByPrefix, useDraftAutosave } from './useDraftAutosave';
@@ -218,7 +219,8 @@ const SalesQueryPage = () => {
 
   const primaryProject = projects[0] || null;
   const ermsProject = projects.find((item) => item.code === 'ERMS') || null;
-  const formProject = ermsProject || primaryProject;
+  const posProject = projects.find((item) => item.code === 'EFNBMMS') || null;
+  const formProject = ermsProject || posProject || primaryProject;
   const activeStage = category ? 3 : projects.length > 0 ? 2 : 1;
 
   return (
@@ -345,6 +347,20 @@ const SalesQueryPage = () => {
                 </div>
                 {projects.some((item) => item.code === 'ERMS') ? (
                   <VendorQuestionnaireForm
+                    token={token}
+                    project={formProject}
+                    projects={projects}
+                    category={category}
+                    userId={user?._id}
+                    onProgress={setFormProgress}
+                    onSubmitted={() => {
+                      clearDraft(stageKey);
+                      setSubmitted(true);
+                      loadQueries();
+                    }}
+                  />
+                ) : posProject ? (
+                  <PosColdCallForm
                     token={token}
                     project={formProject}
                     projects={projects}

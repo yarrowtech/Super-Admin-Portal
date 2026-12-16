@@ -25,10 +25,10 @@ if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && proce
   });
 }
 
-// Marketing submits records directly to the Sales Head for one clear
+// Marketing submits records directly to the Marketing Head for one clear
 // approve/reject decision. Specialist collaboration happens before submission.
 const DEFAULT_APPROVAL_STEPS = [
-  { role: 'media_head' },
+  { role: 'marketing_head' },
 ];
 const MEDIA_DEPARTMENT_STRUCTURE = {
   department: 'MEDIA ON & OFFLINE',

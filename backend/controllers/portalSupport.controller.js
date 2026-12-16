@@ -19,6 +19,7 @@ const ROLE_TO_PORTAL = {
   [ROLES.FINANCE_EMPLOYEE]: 'finance',
   [ROLES.MEDIA_HEAD]: 'media',
   [ROLES.MEDIA_SALES]: 'media',
+  [ROLES.MARKETING_HEAD]: 'media',
   [ROLES.MEDIA_MARKETING]: 'media',
   [ROLES.FREELANCER]: 'outsourcing',
   [ROLES.ADMIN]: 'admin',

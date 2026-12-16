@@ -37,7 +37,6 @@ const ROLE_MAP = {
   auditor: { role: 'finance_employee', department: 'FINANCE' },
 
   media: { role: 'media_head', department: 'MEDIA' },
-  marketing_head: { role: 'media_head', department: 'MEDIA' },
   department_head: { role: 'media_head', department: 'MEDIA' },
   project_manager: { role: 'media_head', department: 'MEDIA' },
   client_viewer: { role: 'media_head', department: 'MEDIA' },

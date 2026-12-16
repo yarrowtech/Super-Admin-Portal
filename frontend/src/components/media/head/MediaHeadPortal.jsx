@@ -4,7 +4,7 @@ import MediaHeadSidebar from './MediaHeadSidebar';
 import { buildMenuGroups } from './headNavigation';
 import { useSidebar } from '../../../context/SidebarContext';
 import MobilePortalNav from '../../common/MobilePortalNav';
-import { mediaModulesApi } from '../../../services/departmentModules';
+import { salesModulesApi, marketingModulesApi } from '../../../services/departmentModules';
 import { DepartmentTeamPage, DepartmentMessagesPage } from '../../shared/DepartmentCollabPages';
 import { getDepartmentTheme } from '../departmentTheme';
 
@@ -31,14 +31,14 @@ const withProps = (importer, props) =>
   lazy(() => importer().then((mod) => ({ default: () => React.createElement(mod.default, props) })));
 
 const makeTasksPage = (theme) => withProps(() => import('../../../features/tasks/TaskWorkspace'), {
-  portal: 'media',
+  portal: theme.key,
   icon: 'task',
   title: `${theme.label} Tasks`,
   description: 'Assign, track, and close work items.',
   manageRoles: [theme.headRole, 'admin', 'super_admin', 'superadmin'],
 });
-const makeAttendancePage = (theme) => withProps(() => import('../../shared/DepartmentAttendance'), { api: mediaModulesApi, portalLabel: theme.label });
-const makeJobsPage = (theme) => withProps(() => import('../../shared/DepartmentJobs'), { api: mediaModulesApi, portalLabel: theme.label });
+const makeAttendancePage = (theme) => withProps(() => import('../../shared/DepartmentAttendance'), { api: theme.key === 'marketing' ? marketingModulesApi : salesModulesApi, portalLabel: theme.label });
+const makeJobsPage = (theme) => withProps(() => import('../../shared/DepartmentJobs'), { api: theme.key === 'marketing' ? marketingModulesApi : salesModulesApi, portalLabel: theme.label });
 const makeSettingsPage = (theme) => withProps(() => import('../../shared/PortalSettingsPage'), { portalLabel: theme.headLabel, accentColor: theme.accent });
 const makeSupportPage = (theme) => withProps(() => import('../../shared/PortalSupportPage'), { portal: 'media', portalLabel: theme.headLabel, accentColor: theme.accent });
 

@@ -25,6 +25,7 @@ const setMediaSection = (section) => (req, res, next) => {
 router.use(authenticate);
 router.use(authorize(
   ROLES.MEDIA_HEAD,
+  ROLES.MARKETING_HEAD,
   ROLES.MEDIA_MARKETING,
   ROLES.CEO,
   ROLES.ADMIN,

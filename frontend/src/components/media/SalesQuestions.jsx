@@ -3,6 +3,7 @@ import { departmentApi } from '../../services/departments';
 import { PRODUCT_CATEGORY_GROUPS } from './productCategoryOptions';
 import AdminSalesQuestionManager from '../admin/AdminSalesQuestionManager';
 import { INP } from './salesFormUi';
+import { sectionQuestions } from './salesSubmissionUtils';
 import './salesQuestionnaire.css';
 
 export function useSalesQuestions(token, project, sharedForm) {
@@ -33,37 +34,84 @@ export function useSalesQuestions(token, project, sharedForm) {
     editor: <>{editor}{error && <p role="alert" className="mb-4 text-rose-600">{error} <button type="button" className="underline" onClick={refresh}>Retry</button></p>}</> };
 }
 
-export const hasAnswer = value => Boolean(value?.trim()) && !/^Others:\s*$/i.test(value);
-
-export function SectionQuestions({ section, questions, answers, setAnswers }) {
-  const rows = questions.filter(q => (q.section || 'assessment') === section);
+export function SectionQuestions({ section, questions, answers, setAnswers, errors = {}, startIndex = 0 }) {
+  const rows = sectionQuestions(questions, section);
   if (!rows.length) return null;
   return (
-    <div className="divide-y divide-neutral-200 dark:divide-neutral-700">
+    <div className="space-y-6">
       {rows.map((q, index) => {
         const value = answers[q._id] || '';
         const options = [...new Set((q.options || []).map(o => o.trim()).filter(o => o && !/^others?$/i.test(o)))];
         const update = answer => setAnswers(prev => ({ ...prev, [q._id]: answer }));
         const other = value.startsWith('Others: ');
         const allowOther = section === 'assessment' || section === 'products';
+        const error = errors[q._id];
         return (
-          <div key={q._id} className="py-5">
+          <div key={q._id}>
             <fieldset>
-              <legend className="mb-3 text-base font-semibold leading-6 text-neutral-900 dark:text-neutral-100">
-                <span className="mr-2 text-teal-700 dark:text-teal-300">{index + 1}.</span>{q.question}
+              <legend className="mb-3 flex items-start gap-2 text-sm font-semibold leading-5 text-neutral-800 dark:text-neutral-100">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[var(--portal-accent-soft)] text-[10px] font-black text-[var(--portal-accent)]">
+                  {startIndex + index + 1}
+                </span>
+                <span className="min-w-0 break-words">{q.question}</span>
               </legend>
-              <div className="flex flex-wrap gap-2">
-                {options.map(option => <button key={option} type="button" className="sales-choice"
-                  aria-pressed={value === option} onClick={() => update(option)}>{option}</button>)}
-                {!options.length && allowOther && <button type="button" className="sales-choice"
-                  aria-pressed={!other} onClick={() => { if (other) update(value.slice(8)); }}>Write an answer</button>}
-                {allowOther && <button type="button" className="sales-choice" aria-pressed={other}
-                  onClick={() => update(other ? '' : 'Others: ' + (options.length ? '' : value))}>Others</button>}
+              <div
+                className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${
+                  error ? 'rounded-xl ring-1 ring-rose-300 ring-offset-2 dark:ring-offset-neutral-900' : ''
+                }`}
+              >
+                {options.map(option => {
+                  const active = value === option;
+                  return (
+                    <label
+                      key={option}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition ${
+                        active
+                          ? 'border-[var(--portal-accent)] bg-[var(--portal-accent-soft)] font-semibold text-neutral-900 dark:text-neutral-100'
+                          : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={q._id}
+                        checked={active}
+                        onChange={() => update(option)}
+                        className="h-4 w-4 shrink-0 accent-[var(--portal-accent)]"
+                      />
+                      <span className="min-w-0 break-words">{option}</span>
+                    </label>
+                  );
+                })}
+                {allowOther && options.length > 0 && (
+                  <label
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition ${
+                      other
+                        ? 'border-[var(--portal-accent)] bg-[var(--portal-accent-soft)] font-semibold text-neutral-900 dark:text-neutral-100'
+                        : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name={q._id}
+                      checked={other}
+                      onChange={() => update('Others: ')}
+                      className="h-4 w-4 shrink-0 accent-[var(--portal-accent)]"
+                    />
+                    <span>Others</span>
+                  </label>
+                )}
               </div>
-              {(other || !options.length) && <textarea rows={2} className={INP + ' mt-3'} aria-label={q.question}
-                placeholder={other ? 'Please specify your answer' : 'Enter your answer'}
-                value={other ? value.slice(8) : value}
-                onChange={e => update((other ? 'Others: ' : '') + e.target.value)} />}
+              {(other || !options.length) && (
+                <textarea
+                  rows={2}
+                  className={`${INP} mt-3 resize-none`}
+                  aria-label={q.question}
+                  placeholder={other ? 'Please specify your answer' : 'Enter your answer'}
+                  value={other ? value.slice(8) : value}
+                  onChange={e => update((other ? 'Others: ' : '') + e.target.value)}
+                />
+              )}
+              {error && <p className="mt-2 text-[11px] font-semibold text-rose-500">{error}</p>}
             </fieldset>
           </div>
         );

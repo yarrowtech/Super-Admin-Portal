@@ -4,8 +4,9 @@ import { useAuth } from '../../context/AuthContext';
 import { lawApi } from '../../services/law';
 import { itApi } from '../../services/it';
 import { financeApi } from '../../services/finance';
-import { mediaCollabApi } from '../../services/departmentModules';
+import { salesCollabApi, marketingCollabApi } from '../../services/departmentModules';
 import PortalChat from '../common/PortalChat';
+import { getRoleLabel } from '../../utils/roleLabels';
 import PortalHeader from '../common/PortalHeader';
 import SectionCard from '../ui/SectionCard';
 
@@ -16,14 +17,10 @@ const DEPARTMENTS = {
   law: { label: 'Law', api: lawApi, homePath: '/law/dashboard' },
   it: { label: 'IT', api: itApi, homePath: '/it/dashboard' },
   finance: { label: 'Finance', api: financeApi, homePath: '/finance/dashboard' },
-  media: { label: 'Marketing', api: mediaCollabApi, homePath: '/marketing/dashboard' },
-  // 'marketing' is the canonical department key; 'media' is kept as the legacy
-  // alias so existing callers keep working. Both hit the same team endpoint.
-  marketing: { label: 'Marketing', api: mediaCollabApi, homePath: '/marketing/dashboard' },
-  sales: { label: 'Sales', api: mediaCollabApi, homePath: '/sales/dashboard' },
+  marketing: { label: 'Marketing', api: marketingCollabApi, homePath: '/marketing/dashboard' },
+  sales: { label: 'Sales', api: salesCollabApi, homePath: '/sales/dashboard' },
 };
 
-const humanize = (value) => String(value || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 const initials = (name = '') => name.split(' ').map((p) => p[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 const STATUS_DOT = { Available: 'bg-emerald-500', Away: 'bg-amber-400' };
 
@@ -47,7 +44,7 @@ export const DepartmentTeamPage = ({ dept = 'law' }) => {
       <div className="portal-page-inner space-y-5">
         <PortalHeader
           title={`${cfg.label} Team`}
-          subtitle={['media', 'marketing', 'sales'].includes(dept) ? 'Sales and Marketing team directory' : `Everyone in the ${cfg.label} department`}
+          subtitle={`Everyone in the ${cfg.label} department`}
           icon="group"
           user={user}
           onRefresh={refetch}
@@ -66,7 +63,7 @@ export const DepartmentTeamPage = ({ dept = 'law' }) => {
                     <div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-700">{initials(member.name)}</div>
                     <div className="min-w-0">
                       <p className="truncate font-bold">{member.name}</p>
-                      <p className="truncate text-sm text-neutral-500">{humanize(member.role)}</p>
+                      <p className="truncate text-sm text-neutral-500">{getRoleLabel(member.role)}</p>
                     </div>
                     <span title={member.status} className={`ml-auto h-2.5 w-2.5 rounded-full ${STATUS_DOT[member.status] || 'bg-neutral-300'}`} />
                   </div>

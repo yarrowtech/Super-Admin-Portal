@@ -20,12 +20,13 @@ const idStr = (v) => String(v && v._id ? v._id : v);
 //   portalKey      'it' | 'finance' | 'law' | 'media' | ...: also scopes tasks to freelancers associated
 //                  with this portal (User.metadata.associatedPortals, see utils/freelancerPortals.js)
 //   sourcePortal   stamped on created tasks (Task.sourcePortal); defaults to portalKey
-const departmentScope = ({ roles = [], label, resolveUserIds = null, selfOnlyRoles = [], headRoles = [], portalKey = null, sourcePortal = null }) => {
+const departmentScope = ({ roles = [], label, resolveUserIds = null, selfOnlyRoles = [], headRoles = [], portalKey = null, sourcePortal = null, legacyJobLabels = [] }) => {
   const stampPortal = sourcePortal || portalKey;
   const roleOf = (req) => String(req.user?.role || '').toLowerCase();
   const canManageFreelancers = (req) =>
     [...headRoles, ROLES.ADMIN, ROLES.SUPER_ADMIN, 'superadmin'].includes(roleOf(req));
-  const jobDeptRegex = new RegExp(`^${escapeRegex(label)}$`, 'i');
+  const jobLabels = [label, ...legacyJobLabels].map(escapeRegex);
+  const jobDeptRegex = new RegExp('^(?:' + jobLabels.join('|') + ')$', 'i');
 
   const loadScope = async (req, res, next) => {
     try {

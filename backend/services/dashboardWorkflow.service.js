@@ -111,6 +111,11 @@ const roleWorkflows = {
     dashboardEndpoint: '/api/dept/sales/dashboard',
     modules: [],
   },
+  [ROLES.MARKETING_HEAD]: {
+    role: ROLES.MARKETING_HEAD,
+    dashboardEndpoint: '/api/dept/media/dashboard',
+    modules: [],
+  },
   [ROLES.MEDIA_MARKETING]: {
     role: ROLES.MEDIA_MARKETING,
     dashboardEndpoint: '/api/dept/media/dashboard',

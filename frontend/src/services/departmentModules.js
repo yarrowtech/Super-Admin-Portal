@@ -56,6 +56,8 @@ export const createDepartmentCollabApi = (base) => ({
 // Portals that already have a bespoke service file get their Tasks/Attendance/Jobs
 // modules through these standalone instances.
 export const managerModulesApi = createDepartmentModulesApi('/api/dept/manager');
-export const mediaModulesApi = createDepartmentModulesApi('/api/dept/media/modules');
-export const mediaCollabApi = createDepartmentCollabApi('/api/dept/media/modules');
+export const salesModulesApi = createDepartmentModulesApi('/api/dept/media/modules/sales');
+export const marketingModulesApi = createDepartmentModulesApi('/api/dept/media/modules/marketing');
+export const salesCollabApi = createDepartmentCollabApi('/api/dept/media/modules/sales');
+export const marketingCollabApi = createDepartmentCollabApi('/api/dept/media/modules/marketing');
 export const outsourcingModulesApi = createDepartmentModulesApi('/api/outsourcing/modules');

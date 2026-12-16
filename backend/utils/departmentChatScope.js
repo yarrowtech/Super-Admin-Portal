@@ -10,9 +10,10 @@ const DEPARTMENT_CHAT_ROLES = {
   law: [ROLES.LAW_HEAD, ROLES.LAW_EMPLOYEE],
   it: [ROLES.IT_MANAGER, ROLES.IT_ADMIN, ROLES.IT_EMPLOYEE, ROLES.IT_HR],
   finance: [ROLES.FINANCE_MANAGER, ROLES.FINANCE_EMPLOYEE],
-  media: [ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES, ROLES.MEDIA_MARKETING],
+  sales: [ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES],
+  marketing: [ROLES.MARKETING_HEAD, ROLES.MEDIA_MARKETING],
 };
-const DEPARTMENT_LABELS = { law: 'Law', it: 'IT', finance: 'Finance', media: 'Media' };
+const DEPARTMENT_LABELS = { law: 'Law', it: 'IT', finance: 'Finance', sales: 'Sales', marketing: 'Marketing' };
 
 const roleToDepartment = new Map();
 Object.entries(DEPARTMENT_CHAT_ROLES).forEach(([dept, roles]) => roles.forEach((r) => roleToDepartment.set(r, dept)));

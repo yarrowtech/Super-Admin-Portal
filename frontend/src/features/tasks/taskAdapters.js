@@ -4,7 +4,7 @@ import { employeeApi } from '../../services/employee';
 import { itApi } from '../../services/it';
 import { financeApi } from '../../services/finance';
 import { lawApi } from '../../services/law';
-import { mediaModulesApi, outsourcingModulesApi } from '../../services/departmentModules';
+import { salesModulesApi, marketingModulesApi, outsourcingModulesApi } from '../../services/departmentModules';
 
 const fetchHrPages = async (fetchPage, token, key, params = {}) => {
   const rows = [];
@@ -40,13 +40,14 @@ const normalizePerson = (person) => {
 
 // Portal that created a task, for the label freelancers see. Falls back to the assigner's role for
 // tasks created before Task.sourcePortal existed.
-const PORTAL_LABELS = { it: 'IT', finance: 'Finance', law: 'Law', media: 'Media', hr: 'HR', outsourcing: 'Outsourcing', manager: 'Manager' };
+const PORTAL_LABELS = { it: 'IT', finance: 'Finance', law: 'Law', media: 'Media', sales: 'Sales', marketing: 'Marketing', hr: 'HR', outsourcing: 'Outsourcing', manager: 'Manager' };
 const portalFromRole = (role) => {
   const r = String(role || '').toLowerCase();
   if (r.startsWith('it_')) return 'it';
   if (r.startsWith('finance_')) return 'finance';
   if (r.startsWith('law_')) return 'law';
-  if (r.startsWith('media_')) return 'media';
+  if (r === 'media_head' || r === 'media_sales') return 'sales';
+  if (r === 'marketing_head' || r === 'media_marketing') return 'marketing';
   if (r === 'hr') return 'hr';
   if (r === 'manager') return 'manager';
   return '';
@@ -209,7 +210,8 @@ export const taskAdapters = {
       return items.map((p) => ({ _id: p._id, name: p.name || p.projectCode || 'Project' }));
     },
   },
-  media: departmentTaskAdapter(mediaModulesApi),
+  sales: departmentTaskAdapter(salesModulesApi),
+  marketing: departmentTaskAdapter(marketingModulesApi),
   outsourcing: departmentTaskAdapter(outsourcingModulesApi),
 
   employee: {

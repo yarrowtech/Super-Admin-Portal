@@ -31,7 +31,7 @@ const MediaProjectList = ({ projects = [], onSelect, onRefresh }) => {
             key={project.value}
             type="button"
             disabled={project.accessGranted === false}
-            title={project.accessGranted === false ? "Ask Sales Head to allocate this project to your account." : "Open project workspace"}
+            title={project.accessGranted === false ? "Ask Marketing Head to allocate this project to your account." : "Open project workspace"}
             onClick={() =>
               onSelect ? onSelect(project) : navigate(`/marketing/dashboard/projects/${slugMap.get(project.value) || project.value}`)
             }
@@ -79,7 +79,7 @@ const MediaProjectList = ({ projects = [], onSelect, onRefresh }) => {
               </div>
             ) : null}
 
-            <p className="mt-3 text-xs font-semibold text-teal-700">{project.accessGranted === false ? "Not allocated - ask Sales Head for access" : project.assigned ? "Allocated to you" : "Workspace access available"}</p>
+            <p className="mt-3 text-xs font-semibold text-teal-700">{project.accessGranted === false ? "Not allocated - ask Marketing Head for access" : project.assigned ? "Allocated to you" : "Workspace access available"}</p>
             <div className="mt-4 flex items-center justify-between">
               <StatusBadge tone={statusToTone(project.status)} label={project.status || 'Active'} />
               <span className="inline-flex items-center gap-1 text-[12px] font-bold transition group-hover:gap-1.5" style={{ color: accent }}>

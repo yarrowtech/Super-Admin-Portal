@@ -8,34 +8,35 @@ const { ROLES } = require('../config/roles');
 
 const router = express.Router();
 
-// Tasks / Attendance / Jobs for the whole Media department (Head, Marketing, Sales).
-// Mounted under /modules, ahead of the media module router, because that router's
-// role gate does not admit media_sales. Head/Admin see the department; Sales and
-// Marketing only see and act on their own tasks/attendance. Jobs and attendance
-// writes are Head/Admin only.
-const mediaStaffRoles = [ROLES.MEDIA_SALES, ROLES.MEDIA_MARKETING];
-const scope = departmentScope({
-  roles: [ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES, ROLES.MEDIA_MARKETING],
-  label: 'Media',
-  selfOnlyRoles: mediaStaffRoles,
-  headRoles: [ROLES.MEDIA_HEAD],
-  portalKey: 'media',
-});
-const modules = express.Router();
-modules.use(authenticate);
-modules.use(authorize(ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES, ROLES.MEDIA_MARKETING, ROLES.ADMIN, ROLES.SUPER_ADMIN));
-modules.use(authorizePortalAccess('media'));
-const canManageMedia = authorize(ROLES.MEDIA_HEAD, ROLES.ADMIN, ROLES.SUPER_ADMIN);
-mountDepartmentModules(modules, scope, hrController, {
-  manage: canManageMedia,
-  // Only the head/admin allocate tasks; Sales/Marketing update status/progress on their own tasks.
-  taskManage: canManageMedia,
-  taskManageRoles: [ROLES.MEDIA_HEAD, ROLES.ADMIN, ROLES.SUPER_ADMIN],
-});
-// Media-only Team directory + Messages (chat services also enforce this by role).
-mountDepartmentCollab(modules, 'media', authorize(ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES, ROLES.MEDIA_MARKETING));
+const createWorkforceRouter = (department, label, headRole, employeeRole) => {
+  const modules = express.Router();
+  const teamRoles = [headRole, employeeRole];
+  const managers = [headRole, ROLES.ADMIN, ROLES.SUPER_ADMIN];
+  const scope = departmentScope({
+    roles: teamRoles,
+    label,
+    selfOnlyRoles: [employeeRole],
+    headRoles: [headRole],
+    portalKey: department === 'sales' ? 'media' : null,
+    sourcePortal: department,
+    legacyJobLabels: department === 'sales' ? ['Media'] : [],
+  });
+  modules.use(authorize(...teamRoles, ROLES.ADMIN, ROLES.SUPER_ADMIN));
+  const manage = authorize(...managers);
+  mountDepartmentModules(modules, scope, hrController, { manage, taskManage: manage, taskManageRoles: managers });
+  mountDepartmentCollab(modules, department, authorize(...teamRoles));
+  return modules;
+};
 
-router.use('/modules', modules);
+const salesModules = createWorkforceRouter('sales', 'Sales', ROLES.MEDIA_HEAD, ROLES.MEDIA_SALES);
+const marketingModules = createWorkforceRouter('marketing', 'Marketing', ROLES.MARKETING_HEAD, ROLES.MEDIA_MARKETING);
+const authenticateModules = [authenticate, authorizePortalAccess('media')];
+router.use('/modules/sales', ...authenticateModules, salesModules);
+router.use('/modules/marketing', ...authenticateModules, marketingModules);
+router.use('/modules', ...authenticateModules, (req, res, next) => {
+  const marketing = [ROLES.MARKETING_HEAD, ROLES.MEDIA_MARKETING].includes(req.user.role);
+  return (marketing ? marketingModules : salesModules)(req, res, next);
+});
 router.use(mediaModuleRoutes);
 
 module.exports = router;

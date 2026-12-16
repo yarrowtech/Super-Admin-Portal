@@ -70,9 +70,80 @@ export const DraftBadge = ({ visible, savedAt, relativeSavedLabel, onDiscard }) 
   );
 };
 
+// Shared step navigation for the product questionnaires. Steps already visited
+// stay clickable so a caller can jump back to correct an answer mid-call.
+export const FormStepper = ({ steps, index, furthest, onJump }) => (
+  <div className="mb-6 overflow-x-auto">
+    <ol className="flex min-w-max items-center gap-1">
+      {steps.map((step, i) => {
+        const done = i < index;
+        const active = i === index;
+        const reachable = i <= furthest;
+        return (
+          <li key={step.id} className="flex items-center">
+            <button
+              type="button"
+              disabled={!reachable}
+              aria-current={active ? 'step' : undefined}
+              onClick={() => reachable && onJump(i)}
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                active
+                  ? 'bg-[var(--portal-accent)] text-white shadow-sm'
+                  : done
+                  ? 'text-[var(--portal-accent)] hover:bg-[var(--portal-accent-soft)]'
+                  : 'text-neutral-400 dark:text-neutral-500'
+              } ${reachable ? '' : 'cursor-not-allowed'}`}
+            >
+              <span className="material-symbols-outlined text-[16px]">{done ? 'check_circle' : step.icon}</span>
+              {step.short || step.label}
+            </button>
+            {i < steps.length - 1 && <span className="mx-0.5 h-px w-4 bg-neutral-200 dark:bg-neutral-700" />}
+          </li>
+        );
+      })}
+    </ol>
+  </div>
+);
+
+export const StepNav = ({ step, total, submitting, onPrevious, onNext, submitLabel = 'Submit questionnaire', onSubmit }) => (
+  <div className="flex items-center gap-2">
+    <button
+      type="button"
+      onClick={onPrevious}
+      disabled={step === 0 || submitting}
+      className="flex items-center gap-1.5 rounded-lg border border-neutral-200 px-4 py-2.5 text-xs font-bold text-neutral-600 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+    >
+      <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+      Previous
+    </button>
+    {step === total - 1 ? (
+      <button
+        type="button"
+        onClick={onSubmit}
+        disabled={submitting}
+        className="flex items-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {submitting && <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+        {submitting ? 'Submitting...' : submitLabel}
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={onNext}
+        className="flex items-center gap-1.5 rounded-lg bg-[var(--portal-accent)] px-6 py-2.5 text-xs font-bold text-white transition hover:brightness-110"
+      >
+        Next
+        <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+      </button>
+    )}
+  </div>
+);
+
+// The bar is sticky, so it floats over whatever is behind it. The matching
+// `pb-24` on the form wrapper is what stops it covering the last fields.
 export const SubmitBar = ({ children, hint }) => (
-  <div className="sticky bottom-3 z-10 mt-6 flex flex-col items-stretch gap-2 rounded-2xl border border-neutral-200 bg-white/90 p-3 shadow-lg backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/90 sm:flex-row sm:items-center sm:justify-between">
+  <div className="sticky bottom-3 z-10 mt-6 flex flex-col items-stretch gap-3 rounded-2xl border border-neutral-200 bg-white/95 p-3 shadow-lg backdrop-blur-md dark:border-neutral-800 dark:bg-neutral-900/95 sm:flex-row sm:items-center sm:justify-between">
     {hint && <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{hint}</p>}
-    <div className="flex justify-end">{children}</div>
+    <div className="flex justify-end sm:shrink-0">{children}</div>
   </div>
 );

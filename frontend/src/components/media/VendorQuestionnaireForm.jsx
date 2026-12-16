@@ -1,16 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { departmentApi } from '../../services/departments';
-import { useSalesQuestions, SectionQuestions, hasAnswer } from './SalesQuestions';
+import { useSalesQuestions, SectionQuestions } from './SalesQuestions';
+import { hasAnswer } from './salesSubmissionUtils';
 import { formatProductCategorySelection } from './productCategoryOptions';
 import { loadDraft, clearDraft, useDraftAutosave, relativeSavedLabel } from './useDraftAutosave';
-import { INP, INP_ERROR, Field, FieldError, OptionPill, SectionCard, DraftBadge, SubmitBar } from './salesFormUi';
+import { INP, INP_ERROR, Field, FieldError, OptionPill, SectionCard, DraftBadge, SubmitBar, FormStepper, StepNav } from './salesFormUi';
 
 const SECTIONS = [
-  { id: 'general', label: 'General Information', icon: 'apartment', color: '#6366f1' },
-  { id: 'products', label: 'Product & Quality', icon: 'inventory_2', color: '#0ea5e9' },
-  { id: 'commercial', label: 'Commercial Details', icon: 'credit_card', color: '#f59e0b' },
-  { id: 'brand', label: 'Brand & Collaboration', icon: 'storefront', color: '#10b981' },
-  { id: 'assessment', label: 'Sales Assessment', icon: 'quiz', color: '#ec4899' },
+  { id: 'general', label: 'General Information', short: 'General', icon: 'apartment', color: '#6366f1' },
+  { id: 'products', label: 'Product & Quality', short: 'Products', icon: 'inventory_2', color: '#0ea5e9' },
+  { id: 'commercial', label: 'Commercial Details', short: 'Commercial', icon: 'credit_card', color: '#f59e0b' },
+  { id: 'brand', label: 'Brand & Collaboration', short: 'Brand', icon: 'storefront', color: '#10b981' },
+  { id: 'assessment', label: 'Sales Assessment', short: 'Assessment', icon: 'quiz', color: '#ec4899' },
 ];
 
 const PAYMENT_TERMS = [
@@ -51,6 +52,10 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   const [submitError, setSubmitError] = useState('');
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [draftDismissed, setDraftDismissed] = useState(false);
+  const [step, setStep] = useState(0);
+  const [furthest, setFurthest] = useState(0);
+  const topRef = useRef(null);
+  const submittedRef = useRef(false);
 
   const savedAt = useDraftAutosave(draftKey, { form, phones, brandNames, answers }, !submitting);
 
@@ -156,6 +161,42 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
 
   const completedChecks = Math.max(0, TOTAL_REQUIRED_CHECKS - missingFields.length);
 
+  // Which required items belong to which step, so Next can stop the caller on
+  // the page that actually holds the problem.
+  const stepBlockers = useMemo(() => ({
+    general: ['businessName', 'buyerName', 'phones', 'location', 'city', 'state', 'email']
+      .map((key) => fieldErrors[key]).filter(Boolean),
+    products: [
+      images.length === 0 && 'At least one product image is required.',
+      missingOther && 'Specify your other products or deselect Others.',
+    ].filter(Boolean),
+    commercial: [!form.moq.trim() && 'MOQ is required.'].filter(Boolean),
+    brand: [],
+    assessment: [!allAnswered && 'Answer all questionnaire questions.'].filter(Boolean),
+  }), [fieldErrors, images.length, missingOther, form.moq, allAnswered]);
+
+  const goTo = (index) => {
+    setStep(index);
+    setFurthest((prev) => Math.max(prev, index));
+    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleNext = () => {
+    const blockers = stepBlockers[SECTIONS[step].id] || [];
+    if (blockers.length > 0) {
+      setSubmitAttempted(true);
+      setSubmitError(`Please complete: ${blockers.join(' ')}`);
+      return;
+    }
+    setSubmitError('');
+    goTo(Math.min(step + 1, SECTIONS.length - 1));
+  };
+
+  const handlePrevious = () => {
+    setSubmitError('');
+    goTo(Math.max(step - 1, 0));
+  };
+
   const overallFillPct = useMemo(() => {
     const fixedFieldsFilled = [
       form.businessName.trim(),
@@ -188,11 +229,17 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
   }, [overallFillPct, onProgress]);
 
   const handleSubmit = async () => {
+    if (submitting || submittedRef.current) return;
     setSubmitAttempted(true);
     if (missingFields.length > 0) {
+      // Send the caller to the first step that still has a problem, otherwise
+      // the error names fields they cannot see from the last step.
+      const blocked = SECTIONS.findIndex((section) => (stepBlockers[section.id] || []).length > 0);
+      if (blocked >= 0) goTo(blocked);
       setSubmitError(`Please complete: ${missingFields.join(' ')}`);
       return;
     }
+    submittedRef.current = true;
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -229,6 +276,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
       clearDraft(draftKey);
       onSubmitted(receipt);
     } catch (err) {
+      submittedRef.current = false;
       setSubmitError(err?.message || 'Failed to submit questionnaire.');
     } finally {
       setSubmitting(false);
@@ -241,11 +289,13 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
     setPhones(['']);
     setBrandNames(['']);
     setAnswers({});
+    setStep(0);
+    setFurthest(0);
     setDraftDismissed(true);
   };
 
   return (
-    <div className="sales-questionnaire">
+    <div className="sales-questionnaire mx-auto w-full max-w-3xl pb-24" ref={topRef}>
       {editor}
       <div className="mb-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
@@ -257,7 +307,9 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
               <p className="text-sm font-black text-neutral-900 dark:text-neutral-100">
                 {project.name} <span className="text-neutral-300 dark:text-neutral-700">&middot;</span> {category.label}
               </p>
-              <p className="text-[11px] font-semibold text-neutral-400">Vendor onboarding questionnaire</p>
+              <p className="text-[11px] font-semibold text-neutral-400">
+                Vendor onboarding questionnaire &middot; Step {step + 1} of {SECTIONS.length}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -273,7 +325,10 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
         </div>
       </div>
 
+      <FormStepper steps={SECTIONS} index={step} furthest={furthest} onJump={goTo} />
+
       <div className="space-y-5">
+        {step === 0 && (
         <SectionCard section={SECTIONS[0]}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -367,7 +422,9 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
           </div>
           {renderQuestions('general')}
         </SectionCard>
+        )}
 
+        {step === 1 && (
         <SectionCard section={SECTIONS[1]}>
           <div className="space-y-6">
             <div className="space-y-2">
@@ -463,7 +520,9 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
           </div>
           {renderQuestions('products')}
         </SectionCard>
+        )}
 
+        {step === 2 && (
         <SectionCard section={SECTIONS[2]}>
           <div className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -522,7 +581,9 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
           </div>
           {renderQuestions('commercial')}
         </SectionCard>
+        )}
 
+        {step === 3 && (
         <SectionCard section={SECTIONS[3]}>
           <div className="space-y-6">
             <div className="space-y-2">
@@ -599,7 +660,9 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
           </div>
           {renderQuestions('brand')}
         </SectionCard>
+        )}
 
+        {step === 4 && (
         <SectionCard section={SECTIONS[4]}>
           {questionsLoading ? (
             <p className="text-xs text-neutral-500 dark:text-neutral-400">Loading assessment questions...</p>
@@ -612,6 +675,7 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
             value={form.notes} onChange={(e) => setField('notes', e.target.value)} />
           <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{answeredCount}/{questions.length} questions answered</p>
         </SectionCard>
+        )}
       </div>
 
       {submitError && (
@@ -620,12 +684,15 @@ const VendorQuestionnaireForm = ({ token, project, projects = [], category, user
         </div>
       )}
 
-      <SubmitBar hint={`${completedChecks}/${TOTAL_REQUIRED_CHECKS} required items complete`}>
-        <button type="button" disabled={submitting} onClick={handleSubmit}
-          className="flex items-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
-          {submitting && <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-          {submitting ? 'Submitting...' : 'Submit questionnaire'}
-        </button>
+      <SubmitBar hint={`${completedChecks}/${TOTAL_REQUIRED_CHECKS} required items complete · Step ${step + 1} of ${SECTIONS.length}`}>
+        <StepNav
+          step={step}
+          total={SECTIONS.length}
+          submitting={submitting}
+          onPrevious={handlePrevious}
+          onNext={handleNext}
+          onSubmit={handleSubmit}
+        />
       </SubmitBar>
     </div>
   );

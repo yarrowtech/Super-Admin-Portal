@@ -352,7 +352,7 @@ function SubmissionList({ project, days, token, user, revision }) {
             {submissions.map((submission, i) => (
               <div
                 key={submission._id}
-                className="app-page-enter flex items-center justify-between gap-3 rounded-xl border border-neutral-100 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-950"
+                className="app-page-enter flex flex-col items-stretch gap-3 rounded-xl border border-neutral-100 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-950 sm:flex-row sm:items-center sm:justify-between"
                 style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
               >
                 <div className="min-w-0">
@@ -371,7 +371,7 @@ function SubmissionList({ project, days, token, user, revision }) {
                   <button
                     type="button"
                     onClick={() => setViewItem(submission)}
-                    className="flex h-8 items-center justify-center rounded-full border border-neutral-200 bg-white px-4 text-xs font-bold text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    className="flex h-9 flex-1 items-center justify-center rounded-full border border-neutral-200 bg-white px-4 text-xs font-bold text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 sm:h-8 sm:flex-none"
                   >
                     View
                   </button>
@@ -379,7 +379,7 @@ function SubmissionList({ project, days, token, user, revision }) {
                   <button
                     type="button"
                     onClick={() => setEditItem(submission)}
-                    className="flex h-8 items-center justify-center rounded-full bg-[var(--portal-accent)] px-4 text-xs font-bold text-white transition hover:opacity-90"
+                    className="flex h-9 flex-1 items-center justify-center rounded-full bg-[var(--portal-accent)] px-4 text-xs font-bold text-white transition hover:opacity-90 sm:h-8 sm:flex-none"
                   >
                     Edit
                   </button>

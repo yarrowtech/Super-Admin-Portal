@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { departmentApi } from '../../services/departments';
 import { BUYER_CATEGORIES } from './SalesQueryPage';
 import GenericQuestionForm from './GenericQuestionForm';
+import PosColdCallForm from './PosColdCallForm';
 import VendorQuestionnaireForm from './VendorQuestionnaireForm';
 
 function beginVisit(key) {
@@ -61,7 +62,11 @@ function Questionnaire({ formKey }) {
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [formKey, navigate, attempt]);
 
-  const Form = form?.project.code === 'ERMS' ? VendorQuestionnaireForm : GenericQuestionForm;
+  const Form = form?.project.code === 'ERMS'
+    ? VendorQuestionnaireForm
+    : form?.project.code === 'EFNBMMS'
+    ? PosColdCallForm
+    : GenericQuestionForm;
   return (
     <main className="min-h-screen bg-neutral-50 px-3 py-6 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100"
       style={{ '--portal-accent': '#0f766e', '--portal-accent-soft': '#ccfbf1' }}>

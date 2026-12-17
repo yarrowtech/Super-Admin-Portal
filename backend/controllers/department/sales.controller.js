@@ -237,6 +237,8 @@ const categories = new Map(Object.entries({
   vendor: 'Vendor', retailer: 'Retailer', 'store-owner': 'Store Owner',
   wholesaler: 'Wholesaler', manufacturer: 'Manufacturer', distributor: 'Distributor',
   'franchise-owner': 'Franchise Owner', other: 'Other Buyer',
+  // EFNBMMS (restaurant POS) only offers Vendor and Restaurant.
+  restaurant: 'Restaurant',
 }));
 
 const formAdmin = req => isAdmin(req) || req.user?.role === ROLES.SUPER_ADMIN;

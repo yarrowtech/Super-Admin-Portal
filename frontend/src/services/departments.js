@@ -188,6 +188,19 @@ export const departmentApi = {
     }
     return result.data;
   },
+  /**
+   * CRM clients for one product, by project code, to prefill a sales
+   * questionnaire. Resolves to [] rather than throwing: the picker is an
+   * optional convenience and must never block the form from being filled.
+   */
+  crmClientOptions: async (token, projectCode) => {
+    try {
+      const result = await apiClient.get(
+        buildUrl('/api/v1/crm/clients/options', { projectCode }), token, { forceRefresh: true },
+      );
+      return Array.isArray(result?.data) ? result.data : [];
+    } catch { return []; }
+  },
   updateSalesQuery: (token, id, body) => apiClient.put(`/api/dept/sales/queries/${id}`, body, token),
   deleteSalesQuery: (token, id) => apiClient.delete(`/api/dept/sales/queries/${id}`, token),
   getSalesQuestions: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/questions', params), token, { forceRefresh: true }),

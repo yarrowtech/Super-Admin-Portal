@@ -28,18 +28,26 @@ export const BLANK_CLIENT = {
 
 export default function ClientFormModal({
   open, onClose, onSaved, token, editData, statuses, users, projects = [],
-  lockedProject = null, defaultDepartment,
+  lockedProject = null, defaultProject, defaultDepartment,
 }) {
   const toast = useToast();
   const [form, setForm] = useState(BLANK_CLIENT);
   const [saving, setSaving] = useState(false);
+  // The extra-details fold is uncontrolled once rendered — the operator may open
+  // or close it freely. These only decide its state for each fresh open, keyed so
+  // a new record re-evaluates rather than inheriting the last one's fold.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsKey, setDetailsKey] = useState(0);
 
   useEffect(() => {
     if (!open) return;
+    const EXTRA = ['relatedProject', 'source', 'campaignSource', 'marketingChannel', 'address', 'notes'];
+    setDetailsOpen(Boolean(editData) && EXTRA.some(k => String(editData[k] ?? '').trim()));
+    setDetailsKey(k => k + 1);
     if (editData) {
       setForm({
         ...BLANK_CLIENT,
-        ...editData,
+        ...Object.fromEntries(Object.keys(BLANK_CLIENT).map(key => [key, editData[key] ?? BLANK_CLIENT[key]])),
         // Populated refs arrive as objects; the <select> needs the id.
         owner: editData.owner?._id || editData.owner || '',
         project: editData.project?._id || editData.project || '',
@@ -53,20 +61,21 @@ export default function ClientFormModal({
         status: defaultStage,
         // 'all' is a filter value, never a storable department.
         ...(defaultDepartment && defaultDepartment !== 'all' ? { department: defaultDepartment } : {}),
-        ...(lockedProject?._id ? { project: lockedProject._id } : {}),
+        project: lockedProject?._id || defaultProject || '',
       });
     }
-  }, [editData, open, statuses, lockedProject, defaultDepartment]);
+  }, [editData, open, statuses, lockedProject, defaultProject, defaultDepartment]);
 
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.name.trim()) return toast.error('Enter a client name');
     setSaving(true);
     try {
       // The locked project wins over whatever the form state holds, so a client
       // created inside a project can never land outside it.
-      const payload = lockedProject?._id ? { ...form, project: lockedProject._id } : form;
+      const payload = { ...form, name: form.name.trim(), owner: form.owner || null, project: lockedProject?._id || form.project || null };
       if (editData?._id) {
         await apiFetch(`/clients/${editData._id}`, token, { method: 'PUT', body: JSON.stringify(payload) });
         toast.success('Client updated');
@@ -90,12 +99,12 @@ export default function ClientFormModal({
       description={
         lockedProject
           ? `New client under ${lockedProject.projectName || lockedProject.name}`
-          : 'Client or organisation managed by the Media / Marketing CRM'
+          : editData ? editData.name : 'Start with a name and department. You can add more details later.'
       }
-      onClose={onClose}
+      onClose={() => !saving && onClose()}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" disabled={saving} onClick={onClose}>Cancel</Button>
           <Button variant="accent" type="submit" form="crm-client-form" loading={saving}>
             {editData ? 'Save Changes' : 'Create Client'}
           </Button>
@@ -104,6 +113,7 @@ export default function ClientFormModal({
     >
       <form id="crm-client-form" onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <h3 className="sm:col-span-2 text-sm font-bold text-[var(--portal-accent)]">Client details</h3>
           <div className="sm:col-span-2">
             <Input label="Client / Organisation Name *" name="name" required value={form.name} onChange={set('name')} placeholder="e.g. Acme Media Ltd" />
           </div>
@@ -111,6 +121,7 @@ export default function ClientFormModal({
           <Input label="Email" name="email" type="email" value={form.email} onChange={set('email')} />
           <Input label="Phone" name="phone" type="tel" value={form.phone} onChange={set('phone')} />
           <Input label="Website" name="website" value={form.website} onChange={set('website')} />
+          <h3 className="sm:col-span-2 border-t border-neutral-200 pt-4 text-sm font-bold text-[var(--portal-accent)] dark:border-neutral-700">Pipeline and assignment</h3>
           <Select
             label="Department *"
             name="department"
@@ -147,23 +158,34 @@ export default function ClientFormModal({
               onChange={set('project')}
               options={[
                 { value: '', label: '— No project —' },
-                ...projects.map(p => ({ value: p._id, label: p.projectCode ? `${p.name} (${p.projectCode})` : p.name })),
+                ...projects.map(p => ({ value: p._id, label: p.projectCode && p.projectCode !== p.name ? `${p.name} (${p.projectCode})` : p.name })),
               ]}
               helperText="Groups this client in the Projects view"
             />
           )}
 
-          <Input label="Related Project (free text)" name="relatedProject" value={form.relatedProject} onChange={set('relatedProject')} />
+        </div>
+        {/* Opened by default only when the record already carries values here,
+            so editing never hides data behind a fold the operator must find. */}
+        <details
+          key={detailsKey}
+          open={detailsOpen}
+          className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-700"
+        >
+          <summary className="cursor-pointer text-sm font-bold text-[var(--portal-accent)]">Source, project reference, address and notes</summary>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input label="Project reference" name="relatedProject" value={form.relatedProject} onChange={set('relatedProject')} />
           <Input label="Client Source" name="source" value={form.source} onChange={set('source')} placeholder="e.g. Referral, Website, Campaign" />
           <Input label="Campaign Source" name="campaignSource" value={form.campaignSource} onChange={set('campaignSource')} placeholder="e.g. Q4 Brand Push" />
           <Input label="Marketing Channel" name="marketingChannel" value={form.marketingChannel} onChange={set('marketingChannel')} placeholder="e.g. LinkedIn, Email, Events" />
           <div className="sm:col-span-2">
-            <Input label="Address" name="address" value={form.address} onChange={set('address')} />
+            <TextArea rows={3} label="Address" name="address" value={form.address} onChange={set('address')} />
           </div>
           <div className="sm:col-span-2">
-            <TextArea label="Notes" name="notes" rows={3} value={form.notes} onChange={set('notes')} />
+            <TextArea label="Notes" name="notes" rows={6} value={form.notes} onChange={set('notes')} />
           </div>
-        </div>
+          </div>
+        </details>
       </form>
     </Modal>
   );

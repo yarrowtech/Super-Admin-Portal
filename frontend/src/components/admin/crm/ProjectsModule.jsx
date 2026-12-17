@@ -441,13 +441,15 @@ function ProjectWorkspace({ project, token, department, statuses, users, project
       />
 
       <ClientDetailDrawer
-        open={Boolean(detailId)}
+        key={detailId}
+        users={users}
+        open={Boolean(detailId) && !formOpen}
         clientId={detailId}
         token={token}
         statuses={statuses}
         onClose={() => setDetailId(null)}
         onChanged={refreshAll}
-        onEdit={(c) => { setDetailId(null); setEditTarget(c); setFormOpen(true); }}
+        onEdit={(c) => { setEditTarget(c); setFormOpen(true); }}
       />
 
       {/* Project header */}

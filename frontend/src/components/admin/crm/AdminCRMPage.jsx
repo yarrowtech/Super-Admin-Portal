@@ -1,3 +1,5 @@
+import FollowUpFields from './FollowUpFields';
+import './clients.css';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useCrmInvalidate } from '../../../hooks/useCrmQueries';
@@ -328,7 +330,11 @@ function ClientsModule({ token, department }) {
   const [total, setTotal]       = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
+  const request = React.useRef(0);
   const [detailId, setDetailId] = useState(null);
+  // Bumped after an edit saves so the open drawer remounts and refetches its
+  // /overview, instead of showing the pre-edit record behind the closed modal.
+  const [detailRefresh, setDetailRefresh] = useState(0);
 
   const [statuses] = useStatusOptions(token, department);
   const users = useUserOptions(token);
@@ -354,6 +360,7 @@ function ClientsModule({ token, department }) {
   }, [searchInput]);
 
   const load = useCallback(() => {
+    const current = ++request.current;
     setLoading(true);
     const q = new URLSearchParams({
       department, page, limit: 15,
@@ -363,9 +370,9 @@ function ClientsModule({ token, department }) {
       ...(projectFilter ? { projectId: projectFilter } : {}),
     }).toString();
     apiFetch(`/clients?${q}`, token)
-      .then(r => { setClients(r.data || []); setTotal(r.total || 0); setTotalPages(r.pages || 1); })
-      .catch(err => toast.error(err.message))
-      .finally(() => setLoading(false));
+      .then(r => { if (current !== request.current) return; setClients(r.data || []); setTotal(r.total || 0); setTotalPages(r.pages || 1); })
+      .catch(err => { if (current === request.current) { setClients([]); toast.error(err.message); } })
+      .finally(() => { if (current === request.current) setLoading(false); });
   }, [token, department, search, page, statusFilter, priorityFilter, projectFilter]);
 
   // Changing a filter or page swaps out the visible rows, so a selection made
@@ -384,6 +391,7 @@ function ClientsModule({ token, department }) {
   const refreshClients = () => {
     invalidate();
     load();
+    if (detailId) setDetailRefresh(n => n + 1);
   };
 
   const handleDelete = async (row) => {
@@ -454,7 +462,7 @@ function ClientsModule({ token, department }) {
         {r.phone && <p className="truncate text-xs text-neutral-400">{r.phone}</p>}
       </div>
     )},
-    { key:'department', header:'Dept', render:r => <StatusBadge tone={DEPT_BADGE_TONE[r.department]||'neutral'} label={r.department} /> },
+    { key:'department', header:'Department', render:r => <StatusBadge tone={DEPT_BADGE_TONE[r.department]||'neutral'} label={r.department} /> },
     { key:'status', header:'Status', render:r => {
       const stage = statuses.find(s => s.name === r.status);
       return (
@@ -465,18 +473,26 @@ function ClientsModule({ token, department }) {
       );
     }},
     { key:'priority', header:'Priority', render:r => <StatusBadge tone={PRIORITY_TONE[r.priority]||'neutral'} label={r.priority} /> },
-    { key:'owner', header:'Owner', render:r => <span className="text-xs text-neutral-500">{r.owner ? userLabel(r.owner) : '—'}</span> },
+    { key:'owner', header:'Owner', render:r => <span className="text-xs text-neutral-500">{r.owner ? userLabel(r.owner) : 'Unassigned'}</span> },
     { key:'lastContactedAt', header:'Last Contact', render:r => <span className="text-xs text-neutral-400">{fmt(r.lastContactedAt)}</span> },
     { key:'nextFollowUpAt', header:'Next Follow-up', render:r => {
       const overdue = r.nextFollowUpAt && new Date(r.nextFollowUpAt) < new Date();
-      return <span className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-neutral-400'}`}>{fmt(r.nextFollowUpAt)}</span>;
+      return <span className={`text-xs ${overdue ? 'font-semibold text-red-600' : 'text-neutral-400'}`}>{overdue && 'Overdue · '}{r.nextFollowUpAt ? fmt(r.nextFollowUpAt) : 'Unscheduled'}</span>;
     }},
   ];
+
+  const filtered = Boolean(searchInput || statusFilter || priorityFilter);
+  const clearFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setStatusFilter('');
+    setPriorityFilter('');
+  };
 
   const rowActions = (row) => [
     { label: 'View details', icon: 'visibility', onClick: () => setDetailId(row._id) },
     { label: 'Edit',         icon: 'edit',       onClick: () => { setEditTarget(row); setModalOpen(true); } },
-    { label: 'Deactivate',   icon: 'delete',     tone: 'danger', onClick: () => handleDelete(row) },
+    ...(isAdmin ? [{ label: 'Deactivate',   icon: 'delete',     tone: 'danger', onClick: () => handleDelete(row) }] : []),
   ];
 
   return (
@@ -490,19 +506,23 @@ function ClientsModule({ token, department }) {
         statuses={statuses}
         users={users}
         projects={projects}
+        defaultDepartment={department}
+        defaultProject={project?._id}
       />
 
       <ClientDetailDrawer
-        open={Boolean(detailId)}
+        key={`${detailId}-${detailRefresh}`}
+        users={users}
+        open={Boolean(detailId) && !modalOpen}
         clientId={detailId}
         token={token}
         statuses={statuses}
         onClose={() => setDetailId(null)}
-        onChanged={refreshClients}
-        onEdit={(c) => { setDetailId(null); setEditTarget(c); setModalOpen(true); }}
+        onChanged={() => { invalidate(); load(); }}
+        onEdit={(c) => { setEditTarget(c); setModalOpen(true); }}
       />
 
-      <SectionCard
+      <SectionCard className="crm-clients"
         title={`Clients${total ? ` (${total})` : ''}`}
         icon="groups"
         description={
@@ -512,9 +532,9 @@ function ClientsModule({ token, department }) {
         }
         loading={loading}
         empty={!loading && clients.length === 0}
-        emptyTitle="No clients yet"
-        emptyDescription="Create your first client record to get started"
-        emptyAction={{ label:'Add Client', onClick:() => setModalOpen(true) }}
+        emptyTitle={filtered ? "No matching clients" : "No clients yet"}
+        emptyDescription={filtered ? "Try another search or clear your filters." : "Create your first client record to get started"}
+        emptyAction={filtered ? { label:'Clear filters', onClick:clearFilters } : { label:'Add Client', onClick:() => setModalOpen(true) }}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -545,6 +565,7 @@ function ClientsModule({ token, department }) {
               <option value="">All priorities</option>
               {PRIORITY_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
             </select>
+            {filtered && <button type="button" className="text-xs font-bold text-[var(--portal-accent)]" onClick={clearFilters}>Clear filters</button>}
             <Button variant="secondary" size="sm" onClick={() => exportFile('csv')} disabled={!clients.length} icon={<span className="material-symbols-outlined text-base">download</span>}>
               CSV
             </Button>
@@ -708,21 +729,7 @@ function FollowUpsModule({ token, department }) {
           <div className="sm:col-span-2">
             <ClientPicker clients={clients} value={form.client} onChange={set('client')} />
           </div>
-          <Select label="Department *" required name="department" value={form.department} onChange={set('department')}
-            options={SINGLE_DEPT_OPTIONS} />
-          <Select label="Type" name="type" value={form.type} onChange={set('type')}
-            options={Object.keys(TYPE_ICONS).map(t => ({ value:t, label:t.charAt(0).toUpperCase()+t.slice(1) }))} />
-          <Select label="Priority" name="priority" value={form.priority} onChange={set('priority')} options={PRIORITY_OPTIONS} />
-          <Input label="Due Date *" required name="dueDate" type="date" value={form.dueDate} onChange={set('dueDate')} />
-          <div className="sm:col-span-2">
-            <UserPicker users={users} value={form.assignedTo} onChange={set('assignedTo')} />
-          </div>
-          <div className="sm:col-span-2">
-            <TextArea label="Notes" rows={2} name="notes" value={form.notes} onChange={set('notes')} placeholder="What needs to happen?" />
-          </div>
-          <div className="sm:col-span-2">
-            <Input label="Next Action" name="nextAction" value={form.nextAction} onChange={set('nextAction')} />
-          </div>
+          <FollowUpFields form={form} set={set} users={users} />
           {editTarget && (
             <div className="sm:col-span-2">
               <TextArea label="Outcome" rows={2} name="outcome" value={form.outcome} onChange={set('outcome')} placeholder="Recorded on the client timeline when completed" />

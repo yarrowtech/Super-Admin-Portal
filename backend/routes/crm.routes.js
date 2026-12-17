@@ -57,6 +57,19 @@ const projectMatch = (projectId) => {
   return null;
 };
 
+/**
+ * Resolve a project *code* ("EFNBMMS") to a client filter. Returns null when no
+ * code is given or no project carries it, so the caller falls through to an
+ * unscoped query rather than silently matching every client.
+ */
+const projectMatchByCode = async (code) => {
+  if (!code || typeof code !== 'string') return null;
+  const project = await mongoose.model('Project')
+    .findOne({ projectCode: code.trim().toUpperCase() }).select('_id').lean();
+  // An unknown code must return nothing, not every client.
+  return { project: project ? project._id : new mongoose.Types.ObjectId() };
+};
+
 /** Client ids inside a project, for the collections that only reference a client. */
 const clientScopeFor = async (projectId) => {
   const match = projectMatch(projectId);
@@ -249,9 +262,13 @@ router.get('/clients/options', requireCRM, async (req, res) => {
     const clients = await CRMClient.find({
       isActive: true,
       ...deptFilterFor(req.query.department),
-      ...(projectMatch(req.query.projectId) || {}),
+      // The sales questionnaire scopes by project *code* ("EFNBMMS") because
+      // that is all it knows; admin callers still pass an ObjectId.
+      ...(projectMatch(req.query.projectId) || await projectMatchByCode(req.query.projectCode) || {}),
     })
-      .select('name clientId department status')
+      // Contact fields travel with the option so the sales questionnaire can
+      // prefill Business Information without a second round trip per client.
+      .select('name clientId department status contactPerson email phone address')
       .sort({ name: 1 })
       .limit(2000)
       .lean();

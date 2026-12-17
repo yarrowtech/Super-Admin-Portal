@@ -1,0 +1,45 @@
+.crm-clients { container-type: inline-size; }
+.crm-clients .app-table :is(td, th) { padding-inline: .65rem; }
+.crm-clients .app-table td:nth-child(2) { max-width: 15rem; }
+.crm-clients .app-table td:nth-child(3) { max-width: 13rem; }
+.crm-clients .app-table td:nth-child(5) { white-space: nowrap; }
+
+@container (max-width: 68rem) {
+  .crm-clients .app-table { display: block; min-width: 0; }
+  .crm-clients .app-table thead,
+  .crm-clients .app-table tbody { display: block; }
+  .crm-clients .app-table thead tr { display: flex; align-items: center; }
+  .crm-clients .app-table th:not(:first-child) { display: none; }
+  .crm-clients .app-table th:first-child { display: flex; width: auto; align-items: center; gap: .75rem; }
+  .crm-clients .app-table th:first-child::after { content: "Select page"; }
+  .crm-clients .app-table tbody tr {
+    display: grid;
+    grid-template-columns: 2.4rem repeat(3, minmax(0, 1fr)) 3rem;
+    height: auto;
+    padding-block: .65rem;
+  }
+  .crm-clients .app-table tbody td { min-width: 0; max-width: none; padding-block: .3rem; overflow-wrap: anywhere; }
+  .crm-clients td:first-child { grid-area: 1 / 1; align-self: center; }
+  .crm-clients td:nth-child(2) { grid-area: 1 / 2 / auto / 4; }
+  .crm-clients td:nth-child(3) { grid-area: 1 / 4; }
+  .crm-clients td:last-child { grid-area: 1 / 5; }
+  .crm-clients td:is(:nth-child(4), :nth-child(7)) { grid-column: 2; }
+  .crm-clients td:is(:nth-child(5), :nth-child(8)) { grid-column: 3; }
+  .crm-clients td:is(:nth-child(6), :nth-child(9)) { grid-column: 4; }
+  .crm-clients td:nth-child(n+4):nth-child(-n+9)::before {
+    display: block; font-size: .7rem; font-weight: 600; opacity: .8;
+  }
+  .crm-clients td:nth-child(4)::before { content: "Department"; }
+  .crm-clients td:nth-child(5)::before { content: "Stage"; }
+  .crm-clients td:nth-child(6)::before { content: "Priority"; }
+  .crm-clients td:nth-child(7)::before { content: "Owner"; }
+  .crm-clients td:nth-child(8)::before { content: "Last contact"; }
+  .crm-clients td:nth-child(9)::before { content: "Next follow-up"; }
+}
+@container (max-width: 38rem) {
+  .crm-clients .app-table tbody tr { grid-template-columns: 2rem repeat(2, minmax(0, 1fr)) 3rem; }
+  .crm-clients .app-table tbody td:nth-child(3) { grid-area: 2 / 2 / auto / 4; }
+  .crm-clients .app-table tbody td:last-child { grid-area: 1 / 4; }
+  .crm-clients .app-table tbody td:nth-child(n+4):nth-child(even) { grid-column: 2; }
+  .crm-clients .app-table tbody td:nth-child(n+5):nth-child(odd):nth-child(-n+9) { grid-column: 3; white-space: normal; }
+}

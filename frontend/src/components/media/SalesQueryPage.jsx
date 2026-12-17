@@ -24,7 +24,25 @@ export const BUYER_CATEGORIES = [
   { id: 'distributor', label: 'Distributor', icon: 'conveyor_belt' },
   { id: 'franchise-owner', label: 'Franchise Owner', icon: 'business' },
   { id: 'other', label: 'Other Buyer', icon: 'more_horiz' },
+  { id: 'restaurant', label: 'Restaurant', icon: 'restaurant' },
 ];
+
+/**
+ * Products whose questionnaire only makes sense for a subset of buyers.
+ * EFNBMMS is the restaurant POS cold-call script, so offering Wholesaler or
+ * Manufacturer there just produces unusable submissions. Any product not listed
+ * keeps the full list.
+ */
+const PRODUCT_BUYER_CATEGORIES = {
+  EFNBMMS: ['vendor', 'restaurant'],
+};
+
+const categoriesForProduct = (code) => {
+  const allowed = PRODUCT_BUYER_CATEGORIES[code];
+  return allowed
+    ? allowed.map((id) => BUYER_CATEGORIES.find((c) => c.id === id)).filter(Boolean)
+    : BUYER_CATEGORIES.filter((c) => c.id !== 'restaurant');
+};
 
 const PROJECT_ICONS = {
   EEC: 'school',
@@ -301,8 +319,10 @@ const SalesQueryPage = () => {
                     </>
                   }
                 />
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {BUYER_CATEGORIES.map((item) => {
+                <div className={`grid grid-cols-2 gap-3 ${
+                  categoriesForProduct(primaryProject?.code).length > 2 ? 'lg:grid-cols-4' : 'sm:max-w-md'
+                }`}>
+                  {categoriesForProduct(primaryProject?.code).map((item) => {
                     const active = category?.id === item.id;
                     return (
                       <button

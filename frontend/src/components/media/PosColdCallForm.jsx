@@ -134,6 +134,37 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
   const submittedRef = useRef(false);
   const topRef = useRef(null);
 
+  // CRM clients already captured for this product, offered as a prefill source
+  // so a caller working a known lead does not retype what the CRM holds.
+  // Shared (public link) fills have no session to authorise the lookup.
+  const [crmClients, setCrmClients] = useState([]);
+  const [crmPick, setCrmPick] = useState('');
+  useEffect(() => {
+    if (sharedForm || !token || !project?.code) return undefined;
+    let live = true;
+    departmentApi.crmClientOptions(token, project.code)
+      .then((rows) => { if (live) setCrmClients(Array.isArray(rows) ? rows : []); })
+      .catch(() => { if (live) setCrmClients([]); });
+    return () => { live = false; };
+  }, [token, project?.code, sharedForm]);
+
+  const applyCrmClient = (id) => {
+    setCrmPick(id);
+    const client = crmClients.find((c) => c._id === id);
+    if (!client) return;
+    // Only fills what the CRM actually has; anything blank there is left for the
+    // caller rather than overwritten with an empty string.
+    setBusiness((prev) => ({
+      ...prev,
+      businessName: client.name || prev.businessName,
+      buyerName: client.contactPerson || prev.buyerName,
+      phone: String(client.phone || '').replace(/\D/g, '').slice(0, 10) || prev.phone,
+      // The CRM keeps one free-text address, not a city, so City stays the
+      // caller's to fill rather than receiving a whole postal address.
+    }));
+    setErrors({});
+  };
+
   const savedAt = useDraftAutosave(draftKey, { business, answers, internal }, !submitting);
 
   const setBusinessField = (id, value) => {
@@ -314,6 +345,23 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
           <p className="-mt-2 mb-5 text-xs text-neutral-500 dark:text-neutral-400">
             Capture who you are speaking with before starting the script.
           </p>
+          {crmClients.length > 0 && (
+            <div className="mb-5 rounded-xl border border-[var(--portal-accent)]/30 bg-[var(--portal-accent-soft)] p-3">
+              <Field label={`Prefill from ${project.code} CRM client`} icon="contact_page">
+                <select className={INP} value={crmPick} onChange={(e) => applyCrmClient(e.target.value)}>
+                  <option value="">Start blank — type the details manually</option>
+                  {crmClients.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}{c.contactPerson ? ` — ${c.contactPerson}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <p className="mt-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                Fills business name, contact person and phone from the CRM. You can edit anything after.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {BUSINESS_FIELDS.map((field) => (
               <div key={field.id} className="space-y-1.5">

@@ -4,6 +4,8 @@
  * in a single /clients/:id/overview call.
  */
 import { useState, useEffect, useCallback } from 'react';
+import FollowUpFields from './FollowUpFields';
+import Modal from '../../ui/Modal';
 import Drawer from '../../ui/Drawer';
 import Button from '../../common/Button';
 import StatusBadge from '../../common/StatusBadge';
@@ -31,8 +33,8 @@ const TABS = [
 
 function Field({ label, value, mono = false, href }) {
   return (
-    <div>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">{label}</p>
+    <div className="min-w-0 [overflow-wrap:anywhere]">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">{label}</p>
       {href && value && value !== '—' ? (
         <a href={href} className="text-sm font-medium text-[var(--portal-accent)] hover:underline break-words">{value}</a>
       ) : (
@@ -44,7 +46,7 @@ function Field({ label, value, mono = false, href }) {
   );
 }
 
-export default function ClientDetailDrawer({ open, clientId, token, statuses, onClose, onChanged, onEdit }) {
+export default function ClientDetailDrawer({ open, clientId, token, statuses, onClose, onChanged, onEdit, users }) {
   const toast = useToast();
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(true);
@@ -99,11 +101,41 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
     } catch (err) { toast.error(err.message); }
   };
 
+  const [task, setTask] = useState(null);
+  const [scheduling, setScheduling] = useState(false);
+  const startFollowUp = () => setTask({
+    client: client._id, department: client.department === 'both' ? '' : client.department,
+    assignedTo: client.owner?._id || client.owner || '', priority: client.priority || 'medium',
+    type: 'call', dueDate: '', nextAction: '', notes: '',
+  });
+  const setField = key => event => {
+    const value = event.target.value;
+    setTask(previous => ({ ...previous, [key]: value }));
+  };
+  const schedule = async event => {
+    event.preventDefault();
+    setScheduling(true);
+    try {
+      await apiFetch('/followups', token, {
+        method: 'POST', body: JSON.stringify({ ...task, assignedTo: task.assignedTo || undefined }),
+      });
+      setTask(null);
+      setTab('followups');
+      toast.success('Follow-up scheduled');
+      load();
+      onChanged?.();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setScheduling(false);
+    }
+  };
+
   const pendingFollowUps = (data?.followups || []).filter(f => f.status === 'pending');
   const overdueCount = pendingFollowUps.filter(f => new Date(f.dueDate) < new Date()).length;
 
   return (
-    <Drawer open={open} title={client?.name || 'Client'} onClose={onClose} className="w-full max-w-2xl">
+    <Drawer open={open} title="Client details" onClose={onClose} className="w-full sm:max-w-2xl overscroll-contain">
       {loading ? (
         <div className="space-y-3 p-1">
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
@@ -122,7 +154,7 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
                 {(client.name?.[0] || '?').toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-base font-black text-neutral-900 dark:text-neutral-100">{client.name}</p>
+                <p className="break-words text-base font-black text-neutral-900 dark:text-neutral-100">{client.name}</p>
                 <p className="font-mono text-xs text-neutral-500">{client.clientId}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={DEPT_BADGE_TONE[client.department] || 'neutral'} label={client.department} />
@@ -130,7 +162,7 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
                   {overdueCount > 0 && <StatusBadge tone="danger" label={`${overdueCount} overdue`} />}
                 </div>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => onEdit?.(client)}>Edit</Button>
+              {onEdit && <Button variant="secondary" size="sm" onClick={() => onEdit(client)}>Edit</Button>}
             </div>
 
             {/* Stage control */}
@@ -141,7 +173,7 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
                     <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Pipeline Stage</p>
                     <p className="truncate text-sm font-bold text-neutral-900 dark:text-neutral-100">{client.status}</p>
                   </div>
-                  <Button variant="accent" size="sm" onClick={() => { setStage(client.status); setStageOpen(true); }}>
+                  <Button variant="accent" size="sm" onClick={() => { setStageReason(''); setStage(client.status); setStageOpen(true); }}>
                     Move Stage
                   </Button>
                 </div>
@@ -157,15 +189,25 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
                   />
                   <div className="flex justify-end gap-2">
                     <Button variant="secondary" size="sm" onClick={() => setStageOpen(false)}>Cancel</Button>
-                    <Button variant="accent" size="sm" loading={savingStage} onClick={saveStage}>Save Stage</Button>
+                    <Button variant="accent" size="sm" disabled={!stage || stage === client.status} loading={savingStage} onClick={saveStage}>Save Stage</Button>
                   </div>
                 </div>
               )}
             </div>
           </div>
 
-          {/* ── Tabs ── */}
-          <div className="flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-700">
+          {users && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--portal-accent-soft)] p-3">
+              <div>
+                <p className="text-xs font-semibold">Next follow-up</p>
+                <p className="text-sm font-bold">{client.nextFollowUpAt ? fmt(client.nextFollowUpAt) : 'Unscheduled'}</p>
+              </div>
+              <Button size="sm" variant="accent" onClick={startFollowUp}>Schedule follow-up</Button>
+            </div>
+          )}
+
+          {/* Tabs */}
+          <div className="grid grid-cols-3 gap-x-1 sm:grid-cols-5 border-b border-neutral-200 dark:border-neutral-700">
             {TABS.map(t => {
               const count = t.id === 'followups' ? data.followups?.length
                 : t.id === 'contacts' ? data.contacts?.length
@@ -177,16 +219,20 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setTab(t.id)}
-                  className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-bold transition-colors ${
+                  title={t.label}
+                  className={`flex min-w-0 flex-col items-center justify-end gap-0.5 border-b-2 px-1 py-2 text-[11px] font-bold leading-tight transition-colors ${
                     active
                       ? 'border-[var(--portal-accent)] text-[var(--portal-accent)]'
                       : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[16px]">{t.icon}</span>
-                  {t.label}
-                  {count ? <span className="rounded-full bg-neutral-100 px-1.5 text-[10px] dark:bg-neutral-700">{count}</span> : null}
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">{t.icon}</span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="truncate">{t.label}</span>
+                    {count ? <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 text-[10px] dark:bg-neutral-700">{count}</span> : null}
+                  </span>
                 </button>
               );
             })}
@@ -194,7 +240,7 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
 
           {/* ── Overview ── */}
           {tab === 'overview' && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 xs:grid-cols-2 sm:grid-cols-2">
               <Field label="Contact Person" value={client.contactPerson} />
               <Field label="Owner" value={client.owner ? userLabel(client.owner) : '—'} />
               <Field label="Email" value={client.email} href={client.email ? `mailto:${client.email}` : undefined} />
@@ -207,11 +253,11 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
               <Field label="Next Follow-up" value={fmt(client.nextFollowUpAt)} />
               <Field label="Created" value={fmt(client.createdAt)} />
               <Field label="Created By" value={client.createdBy ? userLabel(client.createdBy) : '—'} />
-              <div className="col-span-2">
+              <div className="xs:col-span-2">
                 <Field label="Address" value={client.address} />
               </div>
               {client.notes && (
-                <div className="col-span-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800/50">
+                <div className="xs:col-span-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800/50">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Notes</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-700 dark:text-neutral-300">{client.notes}</p>
                 </div>
@@ -253,7 +299,7 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
           {/* ── Follow-ups ── */}
           {tab === 'followups' && (
             !data.followups?.length
-              ? <EmptyState icon="event_available" title="No follow-ups" description="Schedule one from the Follow-ups module" />
+              ? <EmptyState icon="event_available" title="No follow-ups" description={users ? "Use Schedule follow-up above to plan the next contact." : "Schedule one from the Follow-ups module"} />
               : (
                 <div className="space-y-2">
                   {data.followups.map(f => {
@@ -348,6 +394,20 @@ export default function ClientDetailDrawer({ open, clientId, token, statuses, on
               )
           )}
         </div>
+      )}
+      {task && (
+        <Modal open title="Schedule follow-up" description={client?.name} onClose={() => !scheduling && setTask(null)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" disabled={scheduling} onClick={() => setTask(null)}>Cancel</Button>
+              <Button variant="accent" type="submit" form="client-task" loading={scheduling}>Schedule</Button>
+            </div>
+          }
+        >
+          <form id="client-task" onSubmit={schedule} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FollowUpFields form={task} set={setField} users={users} />
+          </form>
+        </Modal>
       )}
     </Drawer>
   );

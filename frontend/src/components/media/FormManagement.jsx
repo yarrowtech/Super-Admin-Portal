@@ -16,8 +16,8 @@ const sections = [
 const panel = 'rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900';
 const control = 'rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900';
 const percent = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '—';
-const columns = ['Project', 'Submissions', 'Public', 'Team', 'Visits', 'Started', 'Completed', 'Conversion', 'Latest response'];
-const summaryRow = f => [f.name, f.total, f.shared, f.total - f.shared, f.views, f.starts, f.completions,
+const columns = ['Project', 'Forms', 'Submissions', 'Public', 'Team', 'Visits', 'Started', 'Completed', 'Conversion', 'Latest response'];
+const summaryRow = f => [f.name, f.category || '—', f.total, f.shared, f.total - f.shared, f.views, f.starts, f.completions,
   percent(f.completions, f.views), formatDate(f.latest)];
 
 function Table({ headers, rows }) {
@@ -100,42 +100,108 @@ function Reports({ token, project, days, forms, daily }) {
   );
 }
 
-function EditForm({ form, token, onClose, refresh }) {
-  const [category, setCategory] = useState(form.categoryId);
-  const [saved, setSaved] = useState(form.categoryId);
+/**
+ * One row of CRUD for a single public link. A product may now carry several —
+ * EFNBMMS has a Vendor form and a Restaurant form — so each is edited, revoked
+ * or reissued on its own rather than through a single per-project control.
+ */
+function LinkRow({ link, token, owners, refresh, onMessage }) {
+  const [category, setCategory] = useState(link.categoryId);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const save = async () => {
+  const act = async (fn, done) => {
     setBusy(true);
-    setMessage('');
+    onMessage('');
     try {
-      await departmentApi.updateSalesForm(token, form.code, category);
-      setSaved(category);
-      setMessage('Buyer category saved. Your public link stays the same.');
+      await fn();
+      onMessage(done);
       refresh();
     } catch (err) {
-      setMessage(err.message || 'Could not update the form.');
+      onMessage(err.message || 'Could not update the form.');
     } finally { setBusy(false); }
   };
+  const remove = () => {
+    if (!window.confirm(
+      `Revoke the ${link.category} link for this product?\n\n`
+      + 'The public URL stops working immediately. Submissions already received are kept.',
+    )) return;
+    act(() => departmentApi.deleteSalesFormLink(token, link.id), 'Link revoked.');
+  };
+  const regenerate = () => {
+    if (!window.confirm('Issue a new URL? The current link stops working at once.')) return;
+    act(() => departmentApi.regenerateSalesFormKey(token, link.id), 'New link issued. Share the updated URL.');
+  };
+  return (
+    <div className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-bold">{link.category || link.categoryId}</p>
+          <p className="truncate font-mono text-xs text-neutral-500">/f/{link.key}</p>
+        </div>
+        <a className="text-sm font-bold text-[var(--portal-accent)] underline" href={'/f/' + link.key} target="_blank" rel="noreferrer">Open</a>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <select disabled={busy} className={control} value={category} onChange={e => setCategory(e.target.value)}>
+          {BUYER_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+        <button type="button" disabled={busy || category === link.categoryId}
+          onClick={() => act(() => departmentApi.updateSalesForm(token, link.id, category), 'Buyer category saved.')}
+          className="rounded-lg bg-[var(--portal-accent)] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+          Save category
+        </button>
+        {owners.length > 0 && (
+          <select disabled={busy} className={control} defaultValue=""
+            onChange={e => e.target.value && act(
+              () => departmentApi.reassignSalesFormOwner(token, link.id, e.target.value), 'Owner reassigned.',
+            )}>
+            <option value="">Reassign owner…</option>
+            {owners.map(u => (
+              <option key={u._id} value={u._id}>
+                {[u.firstName, u.lastName].filter(Boolean).join(' ') || u.email}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" disabled={busy} onClick={regenerate} className={control + ' text-xs font-bold'}>
+          Regenerate link
+        </button>
+        <button type="button" disabled={busy} onClick={remove}
+          className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-600 disabled:opacity-50 dark:border-red-900">
+          Revoke
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-neutral-500">Owner · {link.owner}</p>
+    </div>
+  );
+}
+
+function EditForm({ form, token, onClose, refresh }) {
+  const [message, setMessage] = useState('');
+  const [owners, setOwners] = useState([]);
+  useEffect(() => {
+    let live = true;
+    departmentApi.formOwnerOptions(token).then(rows => { if (live) setOwners(rows); });
+    return () => { live = false; };
+  }, [token]);
+
+  // Each report row is now exactly one public link, so this edits that link.
+  const links = form.key
+    ? [{ id: form.id || form.code, key: form.key, categoryId: form.categoryId, category: form.category, owner: form.owner }]
+    : [];
+
   return (
     <section className={panel + ' space-y-4'}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" className={control} onClick={onClose}>← Back to forms</button>
         <h2 className="text-lg font-bold">Edit Form · {form.name}</h2>
-        <a className="text-sm font-bold text-[var(--portal-accent)] underline" href={'/f/' + form.key} target="_blank" rel="noreferrer">Open public form</a>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-          Buyer category
-          <select disabled={busy} className={control} value={category} onChange={e => { setCategory(e.target.value); setMessage(''); }}>
-            {BUYER_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
-        </label>
-        <button type="button" disabled={busy || category === saved} onClick={save}
-          className="rounded-lg bg-[var(--portal-accent)] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-          {busy ? 'Saving…' : 'Save category'}
-        </button>
-        <span role="status" className="text-sm">{message}</span>
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold">Public links</h3>
+        {links.length === 0
+          ? <p className="text-sm text-neutral-500">No public link yet. Create one from Sales Query → Share questionnaire.</p>
+          : links.map(link => (
+            <LinkRow key={link.id} link={link} token={token} owners={owners} refresh={refresh} onMessage={setMessage} />
+          ))}
+        <p role="status" className="text-sm font-semibold">{message}</p>
       </div>
       <AdminSalesQuestionManager token={token} fixedProject={form} />
     </section>
@@ -145,7 +211,9 @@ function EditForm({ form, token, onClose, refresh }) {
 function Insights({ tab, data, token, project, days, refresh }) {
   const { forms, sessions, devices, daily, activity } = data;
   const [editing, setEditing] = useState(null);
-  if (tab === 'forms' && editing && forms.some(f => f.code === editing.code && f.canEdit)) {
+  // Matched on link id, not project code: a product may now have several rows
+  // (EFNBMMS has Vendor and Restaurant) and they must not be interchangeable.
+  if (tab === 'forms' && editing && forms.some(f => (f.id || f.code) === (editing.id || editing.code) && f.canEdit)) {
     return <EditForm form={editing} token={token} refresh={refresh} onClose={() => setEditing(null)} />;
   }
   const sum = key => forms.reduce((n, row) => n + row[key], 0);

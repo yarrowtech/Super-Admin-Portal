@@ -45,7 +45,11 @@ async function report({ project, days }, products, categories, projectSlug, user
     submissions.$or = [{ 'project.code': project }, { 'projects.code': project }];
   }
   const [links, stats, responses, recent, interactions] = await Promise.all([
-    Link.find(project ? { _id: project } : {}).populate('owner', 'firstName lastName email isActive').lean(),
+    // A project may now hold one link per buyer category, so this matches the
+    // composite `PROJECT:category` ids as well as legacy bare-code ones.
+    Link.find(project
+      ? { $or: [{ projectCode: project }, { _id: project }, { _id: new RegExp(`^${project}:`) }] }
+      : {}).populate('owner', 'firstName lastName email isActive').lean(),
     Visit.aggregate([{ $match: visits }, { $facet: {
       projects: [{ $group: { _id: '$project', views: { $sum: 1 }, starts: count('started'), completions: count('completed') } }],
       devices: [{ $group: { _id: '$device', views: { $sum: 1 }, completions: count('completed') } }],
@@ -63,22 +67,44 @@ async function report({ project, days }, products, categories, projectSlug, user
     Visit.find(visits).sort({ opened: -1 }).limit(50).lean(),
   ]);
   const data = stats[0];
-  const codes = new Set([...links.map(l => l._id), ...responses.map(r => r._id), ...data.projects.map(p => p._id)]);
-  const forms = [...codes].map(code => {
-    const link = links.find(l => l._id === code);
+  // Visits and submissions are recorded against a project code, not a link, so
+  // a project's traffic cannot be split per category: it is reported once on
+  // the project row, which lists whichever links exist beneath it.
+  const codeOf = id => String(id || '').split(':')[0];
+  const linkCode = l => l.projectCode || codeOf(l._id);
+  const codes = new Set([...links.map(linkCode), ...responses.map(r => r._id), ...data.projects.map(p => p._id)]);
+  // One row per public link, so every product + buyer category pair shows its
+  // own unique URL. Collapsing them onto a project row made EFNBMMS read
+  // "Vendor, Restaurant" against a single link, hiding the second form.
+  const forms = [...codes].flatMap(code => {
+    const own = links.filter(l => linkCode(l) === code);
     const response = responses.find(r => r._id === code);
     const traffic = data.projects.find(p => p._id === code);
-    return {
-      code, name: products.get(code) || code || 'Unassigned',
-      key: link && products.has(code) ? projectSlug(code) : null,
-      category: categories.get(link?.categoryId),
+    const name = products.get(code) || code || 'Unassigned';
+    // Visits and submissions are recorded against a project code, not a link,
+    // so per-link traffic cannot be derived. It is attributed to the first row
+    // of the project and zeroed on its siblings rather than counted repeatedly,
+    // which would inflate every total on the page.
+    const rowFor = (link, i) => ({
+      code,
+      id: link?._id || code,
+      name,
+      key: link && products.has(code) ? link.key : null,
+      category: link ? categories.get(link.categoryId) : undefined,
       categoryId: link?.categoryId,
       canEdit: Boolean(link && (admin || (user?._id && String(link.owner?._id) === String(user._id)))),
       owner: link?.owner?.isActive ? actor(link.owner) : 'Unassigned',
-      total: response?.total || 0, shared: response?.shared || 0, latest: response?.latest,
-      views: traffic?.views || 0, starts: traffic?.starts || 0, completions: traffic?.completions || 0,
-    };
-  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+      total: i ? 0 : response?.total || 0,
+      shared: i ? 0 : response?.shared || 0,
+      latest: i ? undefined : response?.latest,
+      views: i ? 0 : traffic?.views || 0,
+      starts: i ? 0 : traffic?.starts || 0,
+      completions: i ? 0 : traffic?.completions || 0,
+    });
+    // A project with responses but no link still needs its row.
+    return own.length ? own.map(rowFor) : [rowFor(null, 0)];
+  }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)
+    || String(a.categoryId).localeCompare(String(b.categoryId)));
   const activity = recent.map(row => ({
     time: row.createdAt, project: row.project?.name || row.projects?.[0]?.name,
     action: 'Submitted', user: row.viaPublicForm ? 'Public form' : actor(row.submittedBy),

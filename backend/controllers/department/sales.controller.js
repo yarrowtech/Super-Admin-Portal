@@ -233,6 +233,12 @@ const products = new Map(Object.entries({
 }));
 const projectSlug = code => products.get(code).toLowerCase().replace(/\s+/g, '-');
 const projectBySlug = new Map([...products.keys()].map(code => [projectSlug(code), code]));
+/**
+ * Public key for a project + category. Suffixing the category is what lets one
+ * product carry several questionnaires; the bare `projectSlug` form is retained
+ * only by links created before that was possible.
+ */
+const formKey = (code, categoryId) => `${projectSlug(code)}-${categoryId}`;
 const categories = new Map(Object.entries({
   vendor: 'Vendor', retailer: 'Retailer', 'store-owner': 'Store Owner',
   wholesaler: 'Wholesaler', manufacturer: 'Manufacturer', distributor: 'Distributor',
@@ -242,22 +248,143 @@ const categories = new Map(Object.entries({
 }));
 
 const formAdmin = req => isAdmin(req) || req.user?.role === ROLES.SUPER_ADMIN;
-const canManageForm = async (req, code) => formAdmin(req) || Boolean(
-  isSales(req) && code && await SalesFormLink.exists({ _id: code, owner: req.user._id })
+const canManageForm = async (req, id) => formAdmin(req) || Boolean(
+  isSales(req) && id && await SalesFormLink.exists({ _id: id, owner: req.user._id })
 );
+
+/**
+ * Resolve a route param to one link. Accepts a composite id
+ * (`EFNBMMS:restaurant`), a legacy bare project code, or a public key, so the
+ * admin screen can address links of either generation by whatever it holds.
+ */
+const findLink = async (param) => {
+  const id = decodeURIComponent(String(param || ''));
+  return SalesFormLink.findOne({ $or: [{ _id: id }, { key: id }] });
+};
+
+/** Shape one link for the admin UI. */
+const linkPayload = (link) => {
+  const code = link.projectCode || SalesFormLink.codeOf(link._id);
+  return {
+    id: link._id,
+    key: link.key,
+    code,
+    name: products.get(code) || code,
+    categoryId: link.categoryId,
+    category: categories.get(link.categoryId),
+    owner: link.owner,
+    createdAt: link.createdAt,
+  };
+};
 
 exports.updateForm = async (req, res, next) => {
   try {
-    const code = normalizeProjectCode(req.params.code);
     const categoryId = req.body?.categoryId;
-    if (!products.has(code) || !categories.has(categoryId)) {
-      return res.status(400).json({ error: 'Choose a valid project and buyer category.' });
+    if (!categories.has(categoryId)) {
+      return res.status(400).json({ error: 'Choose a valid buyer category.' });
     }
-    if (!await canManageForm(req, code)) return res.status(403).json({ error: 'Only the owner or an admin can edit this form.' });
-    const link = await SalesFormLink.findByIdAndUpdate(code, { $set: { categoryId } }, { new: true });
+    const link = await findLink(req.params.code);
     if (!link) return res.status(404).json({ error: 'Form not found.' });
+    if (!await canManageForm(req, link._id)) {
+      return res.status(403).json({ error: 'Only the owner or an admin can edit this form.' });
+    }
+    // The id encodes the category, so changing it cannot be an in-place $set —
+    // that would leave `EFNBMMS:vendor` serving the Restaurant questionnaire.
+    // The public key is deliberately left alone so a shared link keeps working.
+    const code = link.projectCode || SalesFormLink.codeOf(link._id);
+    const nextId = SalesFormLink.idFor(code, categoryId);
+    if (nextId !== link._id) {
+      if (await SalesFormLink.exists({ _id: nextId })) {
+        return res.status(409).json({ error: `This product already has a ${categories.get(categoryId)} form.` });
+      }
+      await SalesFormLink.create({
+        _id: nextId, key: link.key, owner: link.owner, projectCode: code, categoryId,
+      });
+      await SalesFormLink.deleteOne({ _id: link._id });
+    } else {
+      await SalesFormLink.updateOne({ _id: link._id }, { $set: { categoryId, projectCode: code } });
+    }
     notifySalesChange();
-    res.json({ success: true, data: { categoryId, category: categories.get(categoryId) } });
+    res.json({ success: true, data: { id: nextId, categoryId, category: categories.get(categoryId) } });
+  } catch (error) { next(error); }
+};
+
+/** Every form link, newest first. Sales users see only their own. */
+exports.listFormLinks = async (req, res, next) => {
+  try {
+    const filter = formAdmin(req) ? {} : { owner: req.user._id };
+    if (req.query.project) {
+      if (!products.has(req.query.project)) return res.status(400).json({ error: 'Unknown project' });
+      // Legacy records have no projectCode, so match the bare _id as well.
+      filter.$or = [
+        { projectCode: req.query.project },
+        { _id: req.query.project },
+        { _id: new RegExp(`^${req.query.project}:`) },
+      ];
+    }
+    const links = await SalesFormLink.find(filter)
+      .populate('owner', 'firstName lastName email isActive')
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+    res.set('Cache-Control', 'no-store').json({
+      success: true,
+      data: links.map(link => ({ ...linkPayload(link), canEdit: true })),
+    });
+  } catch (error) { next(error); }
+};
+
+/** Revoke a link. Submissions already received are untouched. */
+exports.deleteFormLink = async (req, res, next) => {
+  try {
+    const link = await findLink(req.params.code);
+    if (!link) return res.status(404).json({ error: 'Form not found.' });
+    if (!await canManageForm(req, link._id)) {
+      return res.status(403).json({ error: 'Only the owner or an admin can delete this form.' });
+    }
+    await SalesFormLink.deleteOne({ _id: link._id });
+    notifySalesChange();
+    res.json({ success: true, data: { id: link._id } });
+  } catch (error) { next(error); }
+};
+
+/**
+ * Issue a fresh public URL and retire the old one. The suffix is random rather
+ * than sequential so a retired key cannot be guessed from the new one.
+ */
+exports.regenerateFormKey = async (req, res, next) => {
+  try {
+    const link = await findLink(req.params.code);
+    if (!link) return res.status(404).json({ error: 'Form not found.' });
+    if (!await canManageForm(req, link._id)) {
+      return res.status(403).json({ error: 'Only the owner or an admin can regenerate this link.' });
+    }
+    const code = link.projectCode || SalesFormLink.codeOf(link._id);
+    const key = `${formKey(code, link.categoryId)}-${randomUUID().slice(0, 8)}`;
+    await SalesFormLink.updateOne({ _id: link._id }, { $set: { key, projectCode: code } });
+    notifySalesChange();
+    res.json({ success: true, data: { id: link._id, key } });
+  } catch (error) { next(error); }
+};
+
+/**
+ * Hand a link to another sales user — for when the original owner leaves.
+ * Admin-only: letting an owner push a link onto a colleague would reassign
+ * whose submissions list it feeds without that person's involvement.
+ */
+exports.reassignFormOwner = async (req, res, next) => {
+  try {
+    if (!formAdmin(req)) return res.status(403).json({ error: 'Only an admin can reassign a form.' });
+    const link = await findLink(req.params.code);
+    if (!link) return res.status(404).json({ error: 'Form not found.' });
+    const owner = await User.findOne({
+      _id: req.body?.ownerId, isActive: true,
+      role: { $in: [ROLES.MEDIA_SALES, ROLES.ADMIN, ROLES.SUPER_ADMIN] },
+    }).select('firstName lastName email').lean();
+    if (!owner) return res.status(400).json({ error: 'Choose an active sales user or admin.' });
+    await SalesFormLink.updateOne({ _id: link._id }, { $set: { owner: owner._id } });
+    notifySalesChange();
+    res.json({ success: true, data: { id: link._id, owner } });
   } catch (error) { next(error); }
 };
 
@@ -277,10 +404,15 @@ exports.createFormLink = async (req, res, next) => {
     if (!products.has(projectCode) || !categories.has(categoryId)) {
       return res.status(400).json({ error: 'Select a valid product and buyer category.' });
     }
-    const key = projectSlug(projectCode);
-    const link = await SalesFormLink.forProject(projectCode, req.user._id, categoryId, key);
+    const link = await SalesFormLink.forProject(
+      projectCode, req.user._id, categoryId, formKey(projectCode, categoryId),
+    );
+    notifySalesChange();
+    // `link.key` rather than the one just computed: a reused legacy record keeps
+    // its original URL, and returning a freshly-built key would hand out one
+    // that resolves to nothing.
     res.json({ success: true, data: {
-      key, categoryId: link.categoryId, categoryLabel: categories.get(link.categoryId),
+      key: link.key, categoryId: link.categoryId, categoryLabel: categories.get(link.categoryId),
     } });
   } catch (error) { next(error); }
 };
@@ -288,18 +420,26 @@ exports.createFormLink = async (req, res, next) => {
 exports.resolveForm = async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
-    const code = projectBySlug.get(req.params.key.toLowerCase());
-    // Older links retain their original key in MongoDB.
-    const link = await SalesFormLink.findOne(code ? { _id: code } : { key: req.params.key }).lean();
+    const slug = req.params.key.toLowerCase();
+    // Three shapes must resolve: the current `efnbmms-restaurant` key, the
+    // legacy bare `efnbmms` slug whose record is keyed by project code alone,
+    // and any other stored key from before the slug scheme existed.
+    const legacyCode = projectBySlug.get(slug);
+    const link = await SalesFormLink.findOne(
+      legacyCode ? { $or: [{ key: slug }, { _id: legacyCode }] } : { key: req.params.key },
+    ).lean();
     const owner = link && await User.findOne({
       _id: link.owner, isActive: true, role: { $in: [ROLES.MEDIA_SALES, ROLES.ADMIN, ROLES.SUPER_ADMIN] },
     }).select('department').lean();
-    if (!link || !products.has(link._id) || !categories.has(link.categoryId)) {
+    // `_id` is `PROJECT:category` on current links and a bare code on legacy
+    // ones, so the project code is read through the model rather than assumed.
+    const code = link && (link.projectCode || SalesFormLink.codeOf(link._id));
+    if (!link || !products.has(code) || !categories.has(link.categoryId)) {
       return res.status(404).json({ error: 'This questionnaire is unavailable.' });
     }
     req.sharedForm = {
       owner, categoryId: link.categoryId,
-      project: { code: link._id, name: products.get(link._id) },
+      project: { code, name: products.get(code) },
     };
     next();
   } catch (error) { next(error); }

@@ -73,8 +73,11 @@ export const DraftBadge = ({ visible, savedAt, relativeSavedLabel, onDiscard }) 
 // Shared step navigation for the product questionnaires. Steps already visited
 // stay clickable so a caller can jump back to correct an answer mid-call.
 export const FormStepper = ({ steps, index, furthest, onJump }) => (
-  <div className="mb-6 overflow-x-auto">
-    <ol className="flex min-w-max items-center gap-1">
+  // Wraps rather than scrolling sideways: a horizontal scrollbar hid the last
+  // step ("Review") on narrower screens, so the operator could not see how far
+  // through the script they were.
+  <div className="mb-6">
+    <ol className="flex flex-wrap items-center gap-y-1">
       {steps.map((step, i) => {
         const done = i < index;
         const active = i === index;
@@ -97,7 +100,9 @@ export const FormStepper = ({ steps, index, furthest, onJump }) => (
               <span className="material-symbols-outlined text-[16px]">{done ? 'check_circle' : step.icon}</span>
               {step.short || step.label}
             </button>
-            {i < steps.length - 1 && <span className="mx-0.5 h-px w-4 bg-neutral-200 dark:bg-neutral-700" />}
+            {/* Hidden once the row wraps: a connector into a new line points at
+                nothing. */}
+            {i < steps.length - 1 && <span className="mx-0.5 hidden h-px w-4 bg-neutral-200 lg:block dark:bg-neutral-700" />}
           </li>
         );
       })}

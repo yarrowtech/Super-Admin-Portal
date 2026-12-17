@@ -179,6 +179,18 @@ export const departmentApi = {
   salesFormVisit: (key, visit, stage) => apiClient.activity(`/api/dept/sales/forms/${encodeURIComponent(key)}/visits`, { ...visit, stage }),
   createSalesFormLink: (token, selection) => apiClient.post('/api/dept/sales/forms', selection, token),
   updateSalesForm: (token, code, categoryId) => apiClient.put('/api/dept/sales/forms/' + encodeURIComponent(code), { categoryId }, token),
+  /** Active users eligible to own a form link. [] on failure: reassignment is optional. */
+  formOwnerOptions: async (token) => {
+    try {
+      // Staff list: near-static, and a mutation clears the cache regardless.
+      const result = await apiClient.get('/api/v1/crm/users', token);
+      return Array.isArray(result?.data) ? result.data : [];
+    } catch { return []; }
+  },
+  listSalesFormLinks: (token, params = {}) => apiClient.get(buildUrl('/api/dept/sales/forms', params), token, { forceRefresh: true }),
+  deleteSalesFormLink: (token, code) => apiClient.delete('/api/dept/sales/forms/' + encodeURIComponent(code), token),
+  regenerateSalesFormKey: (token, code) => apiClient.post('/api/dept/sales/forms/' + encodeURIComponent(code) + '/key', {}, token),
+  reassignSalesFormOwner: (token, code, ownerId) => apiClient.put('/api/dept/sales/forms/' + encodeURIComponent(code) + '/owner', { ownerId }, token),
   getPublicSalesForm: (key, signal) => apiClient.get(`/api/dept/sales/forms/${encodeURIComponent(key)}`, null, { forceRefresh: true, signal }),
   submitPublicSalesForm: async (key, data, visit) => {
     for (const [name, value] of Object.entries(visit || {})) data.set(name, value);
@@ -195,8 +207,10 @@ export const departmentApi = {
    */
   crmClientOptions: async (token, projectCode) => {
     try {
+      // Cached: the list is read on every questionnaire open, changes rarely
+      // within a calling session, and any CRM mutation clears the store anyway.
       const result = await apiClient.get(
-        buildUrl('/api/v1/crm/clients/options', { projectCode }), token, { forceRefresh: true },
+        buildUrl('/api/v1/crm/clients/options', { projectCode }), token,
       );
       return Array.isArray(result?.data) ? result.data : [];
     } catch { return []; }

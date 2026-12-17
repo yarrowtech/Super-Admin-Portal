@@ -32,15 +32,15 @@ export default function SalesFormShare({ project, category, token }) {
         setMessage('Local preview only. Open Sales Query on the public HTTPS portal to copy a link for customers.');
         return;
       }
-      if (categoryId !== category.id && (!url || linkCategory !== categoryLabel)) {
-        setMessage(`This project already has a ${categoryLabel} form. Copy again to share that form.`);
-        return;
-      }
+      // Each product + buyer category now has its own link, so a mismatch here
+      // means a legacy single-form record was reused rather than a clash.
+      const note = categoryId !== category.id
+        ? ` This is the existing ${categoryLabel} form for this product.` : '';
       try {
         await navigator.clipboard.writeText(link);
-        setMessage('Link copied');
+        setMessage(`Link copied.${note}`);
       } catch {
-        setMessage('Select the link below and copy it manually.');
+        setMessage(`Select the link below and copy it manually.${note}`);
       }
     } catch (error) {
       setUrl('');
@@ -55,7 +55,7 @@ export default function SalesFormShare({ project, category, token }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-bold text-teal-950 dark:text-teal-100">Share questionnaire</h3>
-          <p className="text-xs text-teal-800 dark:text-teal-200">{project.name} · {linkCategory || category.label}. One public link per project. The first creator receives submissions.</p>
+          <p className="text-xs text-teal-800 dark:text-teal-200">{project.name} · {linkCategory || category.label}. One public link per product and buyer category. The first creator receives submissions.</p>
         </div>
         <button type="button" disabled={busy} onClick={copyLink}
           className="flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60">

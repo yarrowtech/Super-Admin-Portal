@@ -120,6 +120,34 @@ const StageStepper = ({ activeStage, progress = 0 }) => (
   </div>
 );
 
+/**
+ * Collapsed stand-in for steps 1 and 2 once both are chosen.
+ *
+ * The product and category grids together run well past a screen, and on an ERP
+ * screen the operator spends their time in the questionnaire, not re-picking a
+ * product they already chose. Summarising the choice as one row puts the form at
+ * the top of the viewport while leaving it one click to change.
+ */
+const SelectionBar = ({ project, category, onChange }) => (
+  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--portal-accent)]/30 bg-[var(--portal-accent-soft)] px-3 py-2.5">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--portal-accent)] text-white">
+      <span className="material-symbols-outlined text-[18px]">{PROJECT_ICONS[project.code] || 'inventory_2'}</span>
+    </span>
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-sm font-bold text-neutral-900 dark:text-neutral-100">{project.name}</p>
+      <p className="truncate text-xs text-neutral-600 dark:text-neutral-300">{category.label}</p>
+    </div>
+    <button
+      type="button"
+      onClick={onChange}
+      className="flex items-center gap-1.5 rounded-lg border border-[var(--portal-accent)] bg-white px-3 py-1.5 text-xs font-bold text-[var(--portal-accent)] transition hover:brightness-105 dark:bg-neutral-900"
+    >
+      <span className="material-symbols-outlined text-[16px]">swap_horiz</span>
+      Change
+    </button>
+  </div>
+);
+
 const LastSubmissionCard = ({ submission, loading, onView }) => (
   <section className={`${cardClass} overflow-hidden`}>
     <div className="h-[3px] w-full bg-[var(--portal-accent)]" />
@@ -186,6 +214,13 @@ const SalesQueryPage = () => {
   const [loadingQueries, setLoadingQueries] = useState(true);
   const [viewItem, setViewItem] = useState(null);
   const [formProgress, setFormProgress] = useState(0);
+  // Whether the product/category grids are expanded. Open until both are picked,
+  // then folded into SelectionBar so the questionnaire owns the screen.
+  // A restored draft already has both choices, so it opens straight on the
+  // questionnaire rather than making the operator scroll past them again.
+  const [pickerOpen, setPickerOpen] = useState(
+    () => !(stageDraft?.value?.projects?.length && stageDraft?.value?.category),
+  );
 
   useDraftAutosave(stageKey, { projects, category }, !submitted);
 
@@ -222,17 +257,22 @@ const SalesQueryPage = () => {
     setCategory(null);
     setSubmitted(false);
     setFormProgress(0);
+    setPickerOpen(true);
   };
 
   const toggleProject = (item) => {
     setProjects((prev) => (prev.some((project) => project.code === item.code) ? [] : [item]));
     setCategory(null);
     setFormProgress(0);
+    setPickerOpen(true);
   };
 
   const selectCategory = (item) => {
     setCategory(item);
     setFormProgress(0);
+    // Both choices are made, so the grids fold away and the questionnaire comes
+    // into view without the operator scrolling past what they just picked.
+    setPickerOpen(false);
   };
 
   const primaryProject = projects[0] || null;
@@ -273,7 +313,16 @@ const SalesQueryPage = () => {
         ) : (
           <div className="space-y-6">
             <StageStepper activeStage={activeStage} progress={formProgress} />
-            <div>
+
+            {!pickerOpen && primaryProject && category && (
+              <SelectionBar
+                project={primaryProject}
+                category={category}
+                onChange={() => setPickerOpen(true)}
+              />
+            )}
+
+            <div className={pickerOpen ? '' : 'hidden'}>
               <StepKicker step="1" title="Select a product" />
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {CANONICAL_PROJECTS.map((item) => {
@@ -309,7 +358,7 @@ const SalesQueryPage = () => {
               </div>
             </div>
 
-            {projects.length > 0 && (
+            {projects.length > 0 && pickerOpen && (
               <div className="app-page-enter border-t border-neutral-100 pt-5 dark:border-neutral-800">
                 <StepKicker
                   step="2"
@@ -352,19 +401,26 @@ const SalesQueryPage = () => {
             )}
 
             {formProject && category && (
-              <div key={formProject.code + category.id} className="app-page-enter border-t border-neutral-100 pt-5 dark:border-neutral-800">
+              <div
+                key={formProject.code + category.id}
+                className={`app-page-enter ${pickerOpen ? 'border-t border-neutral-100 pt-5 dark:border-neutral-800' : ''}`}
+              >
                 <SalesFormShare project={formProject} category={category} token={token} />
                 <StepKicker step="3" title="Fill the questionnaire" />
-                <div className="-mt-2 mb-4 flex flex-wrap items-center gap-1.5">
-                  {projects.map((item) => (
-                    <span key={item.code} className="rounded-full bg-neutral-100 px-2.5 py-1 text-[10px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                      {item.name}
+                {/* Only while the grids are open: once collapsed, SelectionBar
+                    already names the product and category above the form. */}
+                {pickerOpen && (
+                  <div className="-mt-2 mb-4 flex flex-wrap items-center gap-1.5">
+                    {projects.map((item) => (
+                      <span key={item.code} className="rounded-full bg-neutral-100 px-2.5 py-1 text-[10px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        {item.name}
+                      </span>
+                    ))}
+                    <span className="rounded-full bg-[var(--portal-accent-soft)] px-2.5 py-1 text-[10px] font-bold text-[var(--portal-accent)]">
+                      {category.label}
                     </span>
-                  ))}
-                  <span className="rounded-full bg-[var(--portal-accent-soft)] px-2.5 py-1 text-[10px] font-bold text-[var(--portal-accent)]">
-                    {category.label}
-                  </span>
-                </div>
+                  </div>
+                )}
                 {projects.some((item) => item.code === 'ERMS') ? (
                   <VendorQuestionnaireForm
                     token={token}

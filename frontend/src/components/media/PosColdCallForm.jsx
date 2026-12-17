@@ -37,7 +37,15 @@ const BUSINESS_FIELDS = [
 // 1..n = scripted sections, then internal notes, then review.
 const STEPS = [
   { id: 'business', short: 'Business', icon: 'storefront' },
-  ...POS_SECTIONS.map((section) => ({ id: section.id, short: section.label.split(' ')[0], icon: section.icon })),
+  // Named per section rather than by first word: "Current Business Operations"
+  // and "Business Pain Points" both reduced to ambiguous labels that way, so the
+  // stepper showed "Business" twice.
+  ...POS_SECTIONS.map((section) => ({
+    id: section.id,
+    short: { operations: 'Operations', painpoints: 'Pain Points', budget: 'Budget' }[section.id]
+      || section.label.split(' ')[0],
+    icon: section.icon,
+  })),
   { id: 'internal', short: 'Internal', icon: 'lock' },
   { id: 'review', short: 'Review', icon: 'fact_check' },
 ];
@@ -138,7 +146,13 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
   // so a caller working a known lead does not retype what the CRM holds.
   // Shared (public link) fills have no session to authorise the lookup.
   const [crmClients, setCrmClients] = useState([]);
-  const [crmPick, setCrmPick] = useState('');
+  const [crmPick, setCrmPick] = useState(null);
+  // Typed query for the prefill combobox. The list runs to hundreds of clients,
+  // so it is searched rather than scrolled.
+  const [crmQuery, setCrmQuery] = useState('');
+  const [crmOpen, setCrmOpen] = useState(false);
+  const [crmActive, setCrmActive] = useState(0);
+  const crmBoxRef = useRef(null);
   useEffect(() => {
     if (sharedForm || !token || !project?.code) return undefined;
     let live = true;
@@ -148,9 +162,35 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
     return () => { live = false; };
   }, [token, project?.code, sharedForm]);
 
-  const applyCrmClient = (id) => {
-    setCrmPick(id);
-    const client = crmClients.find((c) => c._id === id);
+  // Close the suggestion list when focus leaves the combobox entirely.
+  useEffect(() => {
+    if (!crmOpen) return undefined;
+    const onDown = (e) => {
+      if (crmBoxRef.current && !crmBoxRef.current.contains(e.target)) setCrmOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [crmOpen]);
+
+  // Name, contact person, phone, client id and email are all searchable: a
+  // caller may have any one of them to hand when the lead comes up.
+  const crmMatches = useMemo(() => {
+    const q = crmQuery.trim().toLowerCase();
+    if (!q) return crmClients.slice(0, 50);
+    const terms = q.split(/\s+/);
+    return crmClients
+      .filter((c) => {
+        const hay = [c.name, c.contactPerson, c.phone, c.clientId, c.email]
+          .filter(Boolean).join(' ').toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      })
+      .slice(0, 50);
+  }, [crmClients, crmQuery]);
+
+  const applyCrmClient = (client) => {
+    setCrmPick(client);
+    setCrmOpen(false);
+    setCrmQuery('');
     if (!client) return;
     // Only fills what the CRM actually has; anything blank there is left for the
     // caller rather than overwritten with an empty string.
@@ -163,6 +203,21 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
       // caller's to fill rather than receiving a whole postal address.
     }));
     setErrors({});
+  };
+
+  const crmKeyDown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!crmOpen) { setCrmActive(0); return setCrmOpen(true); }
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      return setCrmActive((i) => Math.min(crmMatches.length - 1, Math.max(0, i + step)));
+    }
+    if (e.key === 'Enter' && crmOpen && crmMatches[crmActive]) {
+      e.preventDefault();
+      return applyCrmClient(crmMatches[crmActive]);
+    }
+    if (e.key === 'Escape') return setCrmOpen(false);
+    return undefined;
   };
 
   const savedAt = useDraftAutosave(draftKey, { business, answers, internal }, !submitting);
@@ -348,17 +403,66 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
           {crmClients.length > 0 && (
             <div className="mb-5 rounded-xl border border-[var(--portal-accent)]/30 bg-[var(--portal-accent-soft)] p-3">
               <Field label={`Prefill from ${project.code} CRM client`} icon="contact_page">
-                <select className={INP} value={crmPick} onChange={(e) => applyCrmClient(e.target.value)}>
-                  <option value="">Start blank — type the details manually</option>
-                  {crmClients.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name}{c.contactPerson ? ` — ${c.contactPerson}` : ''}
-                    </option>
-                  ))}
-                </select>
+                <div ref={crmBoxRef} className="relative">
+                  <input
+                    type="text"
+                    className={INP}
+                    role="combobox"
+                    aria-expanded={crmOpen}
+                    aria-autocomplete="list"
+                    autoComplete="off"
+                    placeholder={`Search ${crmClients.length} clients by name, contact, phone or ID…`}
+                    value={crmOpen ? crmQuery : (crmPick?.name || '')}
+                    onFocus={() => { setCrmQuery(''); setCrmOpen(true); }}
+                    onChange={(e) => { setCrmQuery(e.target.value); setCrmActive(0); setCrmOpen(true); }}
+                    onKeyDown={crmKeyDown}
+                  />
+                  {crmPick && !crmOpen && (
+                    <button
+                      type="button"
+                      aria-label="Clear prefilled client"
+                      onClick={() => applyCrmClient(null)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                  )}
+                  {crmOpen && (
+                    <ul
+                      role="listbox"
+                      className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+                    >
+                      {crmMatches.length === 0 ? (
+                        <li className="px-3 py-2.5 text-xs text-neutral-500">
+                          No client matches “{crmQuery}”. Type the details manually below.
+                        </li>
+                      ) : crmMatches.map((c, i) => (
+                        <li key={c._id}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={i === crmActive}
+                            onMouseEnter={() => setCrmActive(i)}
+                            onClick={() => applyCrmClient(c)}
+                            className={`block w-full px-3 py-2 text-left ${
+                              i === crmActive ? 'bg-[var(--portal-accent-soft)]' : ''
+                            }`}
+                          >
+                            <span className="block truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">{c.name}</span>
+                            <span className="block truncate text-[11px] text-neutral-500">
+                              {[c.contactPerson, c.phone, c.clientId].filter(Boolean).join(' · ') || '—'}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </Field>
               <p className="mt-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-                Fills business name, contact person and phone from the CRM. You can edit anything after.
+                {crmPick
+                  ? `Prefilled from ${crmPick.name}. Edit anything below, or clear to start blank.`
+                  : 'Fills business name, contact person and phone from the CRM. You can edit anything after.'}
               </p>
             </div>
           )}

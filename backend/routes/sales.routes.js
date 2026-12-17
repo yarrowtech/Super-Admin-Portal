@@ -18,8 +18,12 @@ router.use(authorizePortalAccess('media'));
 
 router.get('/dashboard', salesController.getDashboard);
 router.get('/form-report', salesController.formReport);
+router.get('/forms', salesController.listFormLinks);
 router.post('/forms', salesController.createFormLink);
 router.put('/forms/:code', salesController.updateForm);
+router.delete('/forms/:code', salesController.deleteFormLink);
+router.post('/forms/:code/key', salesController.regenerateFormKey);
+router.put('/forms/:code/owner', salesController.reassignFormOwner);
 router.get('/queries', salesController.listQueries);
 router.post('/queries', uploadJpegImages('images', 8), salesController.createQuery);
 router.put('/queries/:id', salesController.updateQuery);

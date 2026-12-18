@@ -205,12 +205,14 @@ export const departmentApi = {
    * questionnaire. Resolves to [] rather than throwing: the picker is an
    * optional convenience and must never block the form from being filled.
    */
-  crmClientOptions: async (token, projectCode) => {
+  crmClientOptions: async (token, projectCode, search) => {
     try {
       // Cached: the list is read on every questionnaire open, changes rarely
       // within a calling session, and any CRM mutation clears the store anyway.
+      // `search` is resolved server-side — the CRM holds tens of thousands of
+      // clients, far past what is sane to ship to the browser and filter there.
       const result = await apiClient.get(
-        buildUrl('/api/v1/crm/clients/options', { projectCode }), token,
+        buildUrl('/api/v1/crm/clients/options', { projectCode, search }), token,
       );
       return Array.isArray(result?.data) ? result.data : [];
     } catch { return []; }

@@ -259,18 +259,34 @@ router.get('/clients', requireCRM, async (req, res) => {
  */
 router.get('/clients/options', requireCRM, async (req, res) => {
   try {
+    // Escaped: a raw term would let regex metacharacters through, which at best
+    // breaks the query and at worst is a denial of service on a 60k collection.
+    const searchTerm = String(req.query.search || '').trim().slice(0, 100);
+    const searchRegex = searchTerm
+      ? new RegExp(searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      : null;
     const clients = await CRMClient.find({
       isActive: true,
       ...deptFilterFor(req.query.department),
       // The sales questionnaire scopes by project *code* ("EFNBMMS") because
       // that is all it knows; admin callers still pass an ObjectId.
       ...(projectMatch(req.query.projectId) || await projectMatchByCode(req.query.projectCode) || {}),
+      // Optional server-side search, for pickers over a large project. The CRM
+      // holds tens of thousands of clients, so shipping every one to the browser
+      // to filter there does not scale and silently truncates at the limit
+      // below. Callers that omit `search` keep the original full-list behaviour.
+      ...(searchTerm ? {
+        $or: ['name', 'contactPerson', 'phone', 'clientId', 'email']
+          .map(field => ({ [field]: searchRegex })),
+      } : {}),
     })
       // Contact fields travel with the option so the sales questionnaire can
       // prefill Business Information without a second round trip per client.
       .select('name clientId department status contactPerson email phone address')
       .sort({ name: 1 })
-      .limit(2000)
+      // A search returns a shortlist for a picker, not a dataset; the unfiltered
+      // call keeps the original ceiling for the <select>-style pickers.
+      .limit(searchRegex ? 50 : 2000)
       .lean();
     res.json({ success: true, data: clients });
   } catch (err) {

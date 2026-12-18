@@ -152,15 +152,29 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
   const [crmQuery, setCrmQuery] = useState('');
   const [crmOpen, setCrmOpen] = useState(false);
   const [crmActive, setCrmActive] = useState(0);
+  const [crmTotal, setCrmTotal] = useState(0);
   const crmBoxRef = useRef(null);
+
+  // Searched on the server, debounced. The CRM holds tens of thousands of
+  // clients, so the browser never receives the whole list: the first load is a
+  // seed of suggestions and each keystroke resolves against the database.
   useEffect(() => {
     if (sharedForm || !token || !project?.code) return undefined;
     let live = true;
-    departmentApi.crmClientOptions(token, project.code)
-      .then((rows) => { if (live) setCrmClients(Array.isArray(rows) ? rows : []); })
+    const term = crmQuery.trim();
+    const run = () => departmentApi.crmClientOptions(token, project.code, term || undefined)
+      .then((rows) => {
+        if (!live) return;
+        const list = Array.isArray(rows) ? rows : [];
+        setCrmClients(list);
+        // Only the unfiltered load reports how many are available to search.
+        if (!term) setCrmTotal(list.length);
+      })
       .catch(() => { if (live) setCrmClients([]); });
-    return () => { live = false; };
-  }, [token, project?.code, sharedForm]);
+    // The seed load fires at once; typed terms wait for a pause in typing.
+    const timer = term ? setTimeout(run, 250) : (run(), null);
+    return () => { live = false; if (timer) clearTimeout(timer); };
+  }, [token, project?.code, sharedForm, crmQuery]);
 
   // Close the suggestion list when focus leaves the combobox entirely.
   useEffect(() => {
@@ -172,20 +186,9 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
     return () => document.removeEventListener('mousedown', onDown);
   }, [crmOpen]);
 
-  // Name, contact person, phone, client id and email are all searchable: a
-  // caller may have any one of them to hand when the lead comes up.
-  const crmMatches = useMemo(() => {
-    const q = crmQuery.trim().toLowerCase();
-    if (!q) return crmClients.slice(0, 50);
-    const terms = q.split(/\s+/);
-    return crmClients
-      .filter((c) => {
-        const hay = [c.name, c.contactPerson, c.phone, c.clientId, c.email]
-          .filter(Boolean).join(' ').toLowerCase();
-        return terms.every((t) => hay.includes(t));
-      })
-      .slice(0, 50);
-  }, [crmClients, crmQuery]);
+  // Already filtered by the server (name, contact person, phone, client id or
+  // email), so these are the rows to show as they arrive.
+  const crmMatches = crmClients;
 
   const applyCrmClient = (client) => {
     setCrmPick(client);
@@ -400,7 +403,9 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
           <p className="-mt-2 mb-5 text-xs text-neutral-500 dark:text-neutral-400">
             Capture who you are speaking with before starting the script.
           </p>
-          {crmClients.length > 0 && (
+          {/* Gated on the seed count, not the current results: a search that
+              matches nothing must not make the whole picker disappear. */}
+          {crmTotal > 0 && (
             <div className="mb-5 rounded-xl border border-[var(--portal-accent)]/30 bg-[var(--portal-accent-soft)] p-3">
               <Field label={`Prefill from ${project.code} CRM client`} icon="contact_page">
                 <div ref={crmBoxRef} className="relative">
@@ -411,7 +416,7 @@ const PosColdCallForm = ({ token, project, projects = [], category, userId, onSu
                     aria-expanded={crmOpen}
                     aria-autocomplete="list"
                     autoComplete="off"
-                    placeholder={`Search ${crmClients.length} clients by name, contact, phone or ID…`}
+                    placeholder="Search clients by name, contact, phone or ID…"
                     value={crmOpen ? crmQuery : (crmPick?.name || '')}
                     onFocus={() => { setCrmQuery(''); setCrmOpen(true); }}
                     onChange={(e) => { setCrmQuery(e.target.value); setCrmActive(0); setCrmOpen(true); }}

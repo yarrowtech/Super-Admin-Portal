@@ -250,8 +250,26 @@ const categories = new Map(Object.entries({
 }));
 
 const formAdmin = req => isAdmin(req) || req.user?.role === ROLES.SUPER_ADMIN;
+/**
+ * May this user manage the questionnaire(s) behind `id`?
+ *
+ * Callers pass either a link `_id` (`ERMS:vendor`) or a bare project code
+ * (`ERMS`), and both must work: question and product-group editing is
+ * per-product, while link editing is per-link. Matching `_id` alone silently
+ * denied every product-code caller once ids gained a `:category` suffix, which
+ * locked sales owners out of their own questions.
+ *
+ * A bare code grants access to any owner of a questionnaire for that product.
+ * Questions and product groups are shared across a product's categories, so
+ * this is deliberately product-wide; ownership of one category's link is the
+ * grant. "Owner of the first link" is NOT usable as a tie-break: links created
+ * through `forProject` carry no `createdAt`, so their order is arbitrary.
+ */
 const canManageForm = async (req, id) => formAdmin(req) || Boolean(
-  isSales(req) && id && await SalesFormLink.exists({ _id: id, owner: req.user._id })
+  isSales(req) && id && await SalesFormLink.exists({
+    owner: req.user._id,
+    $or: [{ _id: id }, { projectCode: id }, { _id: new RegExp(`^${escapeRegex(id)}:`) }],
+  })
 );
 
 /**
@@ -260,8 +278,17 @@ const canManageForm = async (req, id) => formAdmin(req) || Boolean(
  * admin screen can address links of either generation by whatever it holds.
  */
 const findLink = async (param) => {
-  const id = decodeURIComponent(String(param || ''));
-  return SalesFormLink.findOne({ $or: [{ _id: id }, { key: id }] });
+  const id = decodeURIComponent(String(param || '')).trim();
+  if (!id) return null;
+  const exact = await SalesFormLink.findOne({ $or: [{ _id: id }, { key: id }] });
+  if (exact) return exact;
+  // A bare project code is only an address while the product has exactly one
+  // questionnaire; with several it names no single link, and guessing would
+  // edit or delete the wrong one.
+  const forProduct = await SalesFormLink.find({
+    $or: [{ projectCode: id }, { _id: new RegExp(`^${escapeRegex(id)}:`) }],
+  }).limit(2);
+  return forProduct.length === 1 ? forProduct[0] : null;
 };
 
 /** Shape one link for the admin UI. */
@@ -299,10 +326,22 @@ exports.updateForm = async (req, res, next) => {
       if (await SalesFormLink.exists({ _id: nextId })) {
         return res.status(409).json({ error: `This product already has a ${categories.get(categoryId)} form.` });
       }
-      await SalesFormLink.create({
-        _id: nextId, key: link.key, owner: link.owner, projectCode: code, categoryId,
-      });
+      // `key` is uniquely indexed and the public URL is deliberately preserved,
+      // so the old record must go first: inserting the new one while the old
+      // still holds that key always collided, which made every category change
+      // fail with a 500. Re-created from the values already in hand if the
+      // insert fails, so a dropped connection cannot lose the link.
       await SalesFormLink.deleteOne({ _id: link._id });
+      try {
+        await SalesFormLink.create({
+          _id: nextId, key: link.key, owner: link.owner, projectCode: code, categoryId,
+        });
+      } catch (err) {
+        await SalesFormLink.create({
+          _id: link._id, key: link.key, owner: link.owner, projectCode: code, categoryId: link.categoryId,
+        }).catch(() => {});
+        throw err;
+      }
     } else {
       await SalesFormLink.updateOne({ _id: link._id }, { $set: { categoryId, projectCode: code } });
     }

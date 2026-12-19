@@ -16,13 +16,13 @@ import Modal from '../../ui/Modal';
 import Input from '../../ui/Input';
 import Select from '../../ui/Select';
 import {
-  apiFetch, DEPT_OPTIONS, PRIORITY_OPTIONS,
+  apiFetch, DEPT_OPTIONS, PRIORITY_OPTIONS, CATEGORY_FORM_OPTIONS,
   StatusPicker, UserPicker, TextArea,
 } from './crmShared';
 
 export const BLANK_CLIENT = {
   name: '', contactPerson: '', email: '', phone: '', website: '', address: '',
-  department: 'media', priority: 'medium', status: '', project: '', relatedProject: '',
+  department: 'media', category: '', priority: 'medium', status: '', project: '', relatedProject: '',
   source: '', owner: '', campaignSource: '', marketingChannel: '', notes: '',
 };
 
@@ -75,7 +75,15 @@ export default function ClientFormModal({
     try {
       // The locked project wins over whatever the form state holds, so a client
       // created inside a project can never land outside it.
-      const payload = { ...form, name: form.name.trim(), owner: form.owner || null, project: lockedProject?._id || form.project || null };
+      // `category` is an optional enum: an empty string is not a member of it
+      // and would be rejected on save, so "Not specified" travels as null.
+      const payload = {
+        ...form,
+        name: form.name.trim(),
+        owner: form.owner || null,
+        category: form.category || null,
+        project: lockedProject?._id || form.project || null,
+      };
       if (editData?._id) {
         await apiFetch(`/clients/${editData._id}`, token, { method: 'PUT', body: JSON.stringify(payload) });
         toast.success('Client updated');
@@ -129,6 +137,18 @@ export default function ClientFormModal({
             value={form.department}
             onChange={set('department')}
             options={DEPT_OPTIONS}
+          />
+          {/* Business type, distinct from the owning team above. Optional, and
+              blank by default: a wrong guess on a record nobody classified is
+              worse than an honest blank, which the filter reaches as
+              'Unclassified'. */}
+          <Select
+            label="Category"
+            name="category"
+            value={form.category || ''}
+            onChange={set('category')}
+            options={[{ value: '', label: 'Not specified' }, ...CATEGORY_FORM_OPTIONS]}
+            helperText="Restaurant, vendor or other — used by the Clients filter."
           />
           <Select
             label="Priority"

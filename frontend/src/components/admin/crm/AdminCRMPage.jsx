@@ -28,7 +28,8 @@ import ActivityModule from './ActivityModule';
 import BulkActionBar from './BulkActionBar';
 import {
   apiFetch, DEPT_BADGE_TONE, PRIORITY_TONE, PRIORITY_RAIL, DEPT_OPTIONS, SINGLE_DEPT_OPTIONS,
-  PRIORITY_OPTIONS, fmt, fmtDateTime, relativeDue, userLabel, toDateInput,
+  PRIORITY_OPTIONS, CATEGORY_OPTIONS, CATEGORY_FORM_OPTIONS,
+  fmt, fmtDateTime, relativeDue, userLabel, toDateInput,
   useClientOptions, useUserOptions, useStatusOptions,
   ProjectScopeProvider, useProjectScope, useProjectOptions, withProject,
   ClientPicker, UserPicker, TextArea,
@@ -325,6 +326,12 @@ function ClientsModule({ token, department }) {
   const [search, setSearch]     = useState('');
   const [statusFilter, setStatusFilter]     = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
+  // Business type (restaurant / vendor / other), city and owner. Driven by
+  // /clients/filters so the dropdowns only ever offer values that return rows.
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [cityFilter, setCityFilter]         = useState('');
+  const [ownerFilter, setOwnerFilter]       = useState('');
+  const [facets, setFacets] = useState({ categories: [], cities: [], owners: [] });
   const [page, setPage]         = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal]       = useState(0);
@@ -367,18 +374,40 @@ function ClientsModule({ token, department }) {
       ...(search ? { search } : {}),
       ...(statusFilter ? { status: statusFilter } : {}),
       ...(priorityFilter ? { priority: priorityFilter } : {}),
+      ...(categoryFilter ? { category: categoryFilter } : {}),
+      ...(cityFilter ? { city: cityFilter } : {}),
+      ...(ownerFilter ? { owner: ownerFilter } : {}),
       ...(projectFilter ? { projectId: projectFilter } : {}),
     }).toString();
     apiFetch(`/clients?${q}`, token)
       .then(r => { if (current !== request.current) return; setClients(r.data || []); setTotal(r.total || 0); setTotalPages(r.pages || 1); })
       .catch(err => { if (current === request.current) { setClients([]); toast.error(err.message); } })
       .finally(() => { if (current === request.current) setLoading(false); });
-  }, [token, department, search, page, statusFilter, priorityFilter, projectFilter]);
+  }, [token, department, search, page, statusFilter, priorityFilter, categoryFilter, cityFilter, ownerFilter, projectFilter]);
+
+  // Filter options follow the project/department scope, not the other filters:
+  // narrowing by city must not empty the category list and strand the operator
+  // with no way back.
+  useEffect(() => {
+    let live = true;
+    const q = new URLSearchParams({
+      department,
+      ...(projectFilter ? { projectId: projectFilter } : {}),
+    }).toString();
+    apiFetch(`/clients/filters?${q}`, token)
+      .then(r => { if (live) setFacets(r.data || { categories: [], cities: [], owners: [] }); })
+      .catch(() => { if (live) setFacets({ categories: [], cities: [], owners: [] }); });
+    return () => { live = false; };
+  }, [token, department, projectFilter]);
+
+  // A value that no longer exists in the new scope would silently filter every
+  // row away, so switching project clears the scope-specific choices.
+  useEffect(() => { setCityFilter(''); setOwnerFilter(''); setCategoryFilter(''); }, [projectFilter]);
 
   // Changing a filter or page swaps out the visible rows, so a selection made
   // against the old list must not survive: holding it would let a bulk action
   // delete or reassign records the operator can no longer see on screen.
-  useEffect(() => { setPage(1); }, [department, search, statusFilter, priorityFilter, projectFilter]);
+  useEffect(() => { setPage(1); }, [department, search, statusFilter, priorityFilter, categoryFilter, cityFilter, ownerFilter, projectFilter]);
 
   // See the BulkActionBar below: only ids still present in the loaded rows may
   // reach a bulk write.
@@ -415,6 +444,9 @@ function ClientsModule({ token, department }) {
         ...(search ? { search } : {}),
         ...(statusFilter ? { status: statusFilter } : {}),
         ...(priorityFilter ? { priority: priorityFilter } : {}),
+        ...(categoryFilter ? { category: categoryFilter } : {}),
+        ...(cityFilter ? { city: cityFilter } : {}),
+        ...(ownerFilter ? { owner: ownerFilter } : {}),
         // The export covers what the screen is showing, so the project filter
         // has to travel with it or the file contradicts the list above it.
         ...(projectFilter ? { projectId: projectFilter } : {}),
@@ -481,12 +513,15 @@ function ClientsModule({ token, department }) {
     }},
   ];
 
-  const filtered = Boolean(searchInput || statusFilter || priorityFilter);
+  const filtered = Boolean(searchInput || statusFilter || priorityFilter || categoryFilter || cityFilter || ownerFilter);
   const clearFilters = () => {
     setSearchInput('');
     setSearch('');
     setStatusFilter('');
     setPriorityFilter('');
+    setCategoryFilter('');
+    setCityFilter('');
+    setOwnerFilter('');
   };
 
   const rowActions = (row) => [
@@ -564,6 +599,49 @@ function ClientsModule({ token, department }) {
             >
               <option value="">All priorities</option>
               {PRIORITY_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>
+            {/* Business type. Counts travel with each option so an empty
+                category is visible before it is chosen, rather than after. */}
+            <select
+              value={categoryFilter}
+              onChange={e => setCategoryFilter(e.target.value)}
+              aria-label="Filter by category"
+              className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            >
+              <option value="">All categories</option>
+              {CATEGORY_OPTIONS.map(opt => {
+                const hit = facets.categories.find(c => c.value === opt.value);
+                return (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}{hit ? ` (${hit.count})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+            {facets.cities.length > 0 && (
+              <select
+                value={cityFilter}
+                onChange={e => setCityFilter(e.target.value)}
+                aria-label="Filter by city"
+                className="h-9 max-w-[11rem] rounded-lg border border-neutral-200 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+              >
+                <option value="">All cities</option>
+                {facets.cities.map(c => (
+                  <option key={c.value} value={c.value}>{c.value} ({c.count})</option>
+                ))}
+              </select>
+            )}
+            <select
+              value={ownerFilter}
+              onChange={e => setOwnerFilter(e.target.value)}
+              aria-label="Filter by owner"
+              className="h-9 max-w-[11rem] rounded-lg border border-neutral-200 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+            >
+              <option value="">All owners</option>
+              <option value="unassigned">Unassigned</option>
+              {facets.owners.map(o => (
+                <option key={o.value} value={o.value}>{o.label} ({o.count})</option>
+              ))}
             </select>
             {filtered && <button type="button" className="text-xs font-bold text-[var(--portal-accent)]" onClick={clearFilters}>Clear filters</button>}
             <Button variant="secondary" size="sm" onClick={() => exportFile('csv')} disabled={!clients.length} icon={<span className="material-symbols-outlined text-base">download</span>}>

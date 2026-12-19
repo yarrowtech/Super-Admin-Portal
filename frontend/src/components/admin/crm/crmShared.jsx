@@ -79,6 +79,19 @@ export const PRIORITY_OPTIONS = [
   { value: 'urgent', label: 'Urgent' },
 ];
 
+/**
+ * What kind of business a client is, as opposed to which team owns it
+ * (`department`). 'unclassified' is not a stored value: it is the filter option
+ * that reaches records imported before the field existed.
+ */
+export const CATEGORY_OPTIONS = [
+  { value: 'restaurant', label: 'Restaurants' },
+  { value: 'vendor', label: 'Vendors' },
+  { value: 'other', label: 'Other' },
+  { value: 'unclassified', label: 'Unclassified' },
+];
+export const CATEGORY_FORM_OPTIONS = CATEGORY_OPTIONS.filter(o => o.value !== 'unclassified');
+
 export const fmt = (d) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 

@@ -223,22 +223,53 @@ router.get('/projects/options', requireCRM, async (req, res) => {
 });
 
 // ── Clients ───────────────────────────────────────────────────────────────────
+/**
+ * Client list filter, shared by the paginated list and the export so the file a
+ * user downloads always matches the rows they were looking at.
+ *
+ * `category` accepts the enum values plus 'unclassified', which selects the
+ * imported records that predate the field. Without that option those rows would
+ * be invisible under every category choice and look deleted.
+ *
+ * `city` matches the tail of the free-text address, where the imports put the
+ * city. It is anchored and escaped: the value comes from the query string, and
+ * an unescaped term is at best a broken query and at worst a denial of service
+ * on a collection this size.
+ */
+const clientListFilter = (query = {}) => {
+  const { department, status, priority, search, projectId, importBatch, category, city, owner } = query;
+  const filter = { isActive: true, ...deptFilterFor(department) };
+  if (status) filter.status = status;
+  if (priority) filter.priority = priority;
+  // 'unassigned' selects the pre-project records, which a bare id cannot express.
+  if (projectId === 'unassigned') filter.project = null;
+  else if (projectId && mongoose.isValidObjectId(projectId)) filter.project = projectId;
+  if (importBatch) filter.importBatch = importBatch;
+
+  if (category === 'unclassified') filter.category = { $in: [null, ''] };
+  else if (['restaurant', 'vendor', 'other'].includes(category)) filter.category = category;
+
+  if (owner === 'unassigned') filter.owner = { $in: [null, undefined] };
+  else if (owner && mongoose.isValidObjectId(owner)) filter.owner = owner;
+
+  const cityTerm = String(city || '').trim().slice(0, 80);
+  if (cityTerm) {
+    filter.address = new RegExp(cityTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  }
+
+  if (search) filter.$or = [
+    { name: { $regex: search, $options: 'i' } },
+    { contactPerson: { $regex: search, $options: 'i' } },
+    { email: { $regex: search, $options: 'i' } },
+    { clientId: { $regex: search, $options: 'i' } },
+  ];
+  return filter;
+};
+
 router.get('/clients', requireCRM, async (req, res) => {
   try {
-    const { department, status, priority, search, projectId, importBatch, page = 1, limit = 20 } = req.query;
-    const filter = { isActive: true, ...deptFilterFor(department) };
-    if (status) filter.status = status;
-    if (priority) filter.priority = priority;
-    // 'unassigned' selects the pre-project records, which a bare id cannot express.
-    if (projectId === 'unassigned') filter.project = null;
-    else if (projectId && mongoose.isValidObjectId(projectId)) filter.project = projectId;
-    if (importBatch) filter.importBatch = importBatch;
-    if (search) filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { contactPerson: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { clientId: { $regex: search, $options: 'i' } },
-    ];
+    const { page = 1, limit = 20 } = req.query;
+    const filter = clientListFilter(req.query);
 
     const skip = (Number(page) - 1) * Number(limit);
     const [clients, total] = await Promise.all([
@@ -247,6 +278,81 @@ router.get('/clients', requireCRM, async (req, res) => {
     ]);
 
     res.json({ success: true, data: clients, total, page: Number(page), pages: Math.ceil(total / Number(limit)) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * Options for the client filter bar, scoped to the current project/department.
+ *
+ * Driven off the data rather than a hardcoded list so the dropdowns only ever
+ * offer values that will actually return rows — an empty result from a filter
+ * the UI itself suggested reads as a bug.
+ *
+ * Cities come from the tail of the free-text address the imports wrote
+ * ("…, Kolkata - 700016" → "Kolkata"), since there is no city column.
+ */
+router.get('/clients/filters', requireCRM, async (req, res) => {
+  try {
+    const scope = {
+      isActive: true,
+      ...deptFilterFor(req.query.department),
+      ...(projectMatch(req.query.projectId) || {}),
+    };
+
+    const [categories, owners, addresses] = await Promise.all([
+      CRMClient.aggregate([
+        { $match: scope },
+        { $group: { _id: { $ifNull: ['$category', 'unclassified'] }, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+      ]),
+      CRMClient.aggregate([
+        { $match: { ...scope, owner: { $ne: null } } },
+        { $group: { _id: '$owner', count: { $sum: 1 } } },
+        { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
+        { $sort: { count: -1 } },
+        { $limit: 200 },
+      ]),
+      // Grouped rather than distinct(): distinct collapses identical addresses,
+      // which would make each city's count the number of distinct addresses in
+      // it instead of the number of clients the filter will actually return.
+      CRMClient.aggregate([
+        { $match: { ...scope, address: { $nin: [null, ''] } } },
+        { $group: { _id: '$address', count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    // "1/1, Park St, Park Street area, Kolkata - 700016" → "Kolkata".
+    // The city is the last comma-separated part once the PIN is stripped; a
+    // single-part address ("Pune") is already the city.
+    const cityCounts = new Map();
+    for (const { _id: raw, count } of addresses) {
+      const parts = String(raw).split(',').map(s => s.trim()).filter(Boolean);
+      const tail = (parts[parts.length - 1] || '').replace(/[-–]\s*\d{5,6}\s*$/, '').trim();
+      const city = tail || parts[parts.length - 2] || '';
+      if (city && city.length <= 40 && !/^\d/.test(city)) {
+        cityCounts.set(city, (cityCounts.get(city) || 0) + count);
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        categories: categories.map(c => ({ value: c._id, count: c.count })),
+        owners: owners
+          .filter(o => o.user?.length)
+          .map(o => ({
+            value: String(o._id),
+            label: [o.user[0].firstName, o.user[0].lastName].filter(Boolean).join(' ') || o.user[0].email,
+            count: o.count,
+          })),
+        cities: [...cityCounts.entries()]
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 100)
+          .map(([value, count]) => ({ value, count })),
+      },
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

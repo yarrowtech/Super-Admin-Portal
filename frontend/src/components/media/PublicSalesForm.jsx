@@ -44,13 +44,16 @@ function Questionnaire({ formKey }) {
     setMessage('Loading questionnaire…');
     departmentApi.getPublicSalesForm(formKey, controller.signal).then(({ data }) => {
       if (!active) return;
-      if (data.key && data.key !== formKey) {
-        navigate('/f/' + data.key, { replace: true });
-        return;
-      }
       const category = BUYER_CATEGORIES.find(item => item.id === data.categoryId);
       if (!category || !data.project?.code || !data.questions?.length) throw new Error();
-      setForm({ ...data, category, key: formKey, visit: beginVisit(formKey) });
+      // The questionnaire is already loaded, so it is rendered from whatever
+      // URL the visitor arrived on. Tidying the address bar to the canonical
+      // key is cosmetic and must never gate the form: a server returning a
+      // stale or bare key once redirected working links onto a dead URL.
+      // `replace` keeps the back button working, and the resolved key is what
+      // submissions and visit tracking use.
+      setForm({ ...data, category, key: data.key || formKey, visit: beginVisit(data.key || formKey) });
+      if (data.key && data.key !== formKey) navigate('/f/' + data.key, { replace: true });
       setMessage('');
     }).catch(error => {
       if (!active) return;

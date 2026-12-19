@@ -40,6 +40,7 @@ const CLIENT_COLUMNS = [
   { header: 'Website',         get: (c) => c.website || '' },
   { header: 'Address',         get: (c) => c.address || '' },
   { header: 'Department',      get: (c) => c.department || '' },
+  { header: 'Category',        get: (c) => c.category || '' },
   { header: 'Status',          get: (c) => c.status || '' },
   { header: 'Priority',        get: (c) => c.priority || '' },
   { header: 'Project',         get: (c) => c.project?.name || '' },
@@ -75,7 +76,7 @@ const FOLLOWUP_COLUMNS = [
  * Kept in step with GET /clients by hand — a divergence here is a silent bug,
  * because the file would simply hold different rows than the screen.
  */
-function buildClientFilter({ department, status, priority, search, projectId, importBatch }) {
+function buildClientFilter({ department, status, priority, search, projectId, importBatch, category, city, owner }) {
   const filter = { isActive: true };
   if (department && department !== 'all') {
     filter.department = { $in: [department, 'both'] };
@@ -85,6 +86,20 @@ function buildClientFilter({ department, status, priority, search, projectId, im
   if (projectId === 'unassigned') filter.project = null;
   else if (projectId && mongoose.isValidObjectId(projectId)) filter.project = projectId;
   if (importBatch) filter.importBatch = importBatch;
+
+  // 'unclassified' selects records imported before `category` existed; without
+  // it they would fall out of every category choice and look deleted.
+  if (category === 'unclassified') filter.category = { $in: [null, ''] };
+  else if (['restaurant', 'vendor', 'other'].includes(category)) filter.category = category;
+
+  if (owner === 'unassigned') filter.owner = { $in: [null, undefined] };
+  else if (owner && mongoose.isValidObjectId(owner)) filter.owner = owner;
+
+  const cityTerm = String(city || '').trim().slice(0, 80);
+  if (cityTerm) {
+    filter.address = new RegExp(cityTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  }
+
   if (search) {
     // Escaped: a client search for "A+B" or "(new)" must not be read as a regex.
     const safe = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

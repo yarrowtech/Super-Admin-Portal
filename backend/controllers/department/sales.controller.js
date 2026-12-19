@@ -232,6 +232,8 @@ const products = new Map(Object.entries({
   ERMS: 'ERMS', EEC_B2B: 'EEC-B2B', SMARTFARMING: 'SMARTFARMING',
 }));
 const projectSlug = code => products.get(code).toLowerCase().replace(/\s+/g, '-');
+/** Neutralise regex metacharacters before interpolating a value into a pattern. */
+const escapeRegex = (value = '') => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const projectBySlug = new Map([...products.keys()].map(code => [projectSlug(code), code]));
 /**
  * Public key for a project + category. Suffixing the category is what lets one
@@ -420,14 +422,32 @@ exports.createFormLink = async (req, res, next) => {
 exports.resolveForm = async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
-    const slug = req.params.key.toLowerCase();
+    // Keys travel through email, chat and print, which change case and add
+    // stray spaces or a trailing slash, so the lookup is forgiving about all
+    // three. The stored key is still what the response hands back, so the
+    // visitor's address bar is corrected to the canonical form.
+    const slug = String(req.params.key || '').trim().replace(/\/+$/, '').toLowerCase();
+    if (!slug) return res.status(404).json({ error: 'This questionnaire is unavailable.' });
+    const exact = new RegExp(`^${escapeRegex(slug)}$`, 'i');
     // Three shapes must resolve: the current `efnbmms-restaurant` key, the
     // legacy bare `efnbmms` slug whose record is keyed by project code alone,
     // and any other stored key from before the slug scheme existed.
     const legacyCode = projectBySlug.get(slug);
-    const link = await SalesFormLink.findOne(
-      legacyCode ? { $or: [{ key: slug }, { _id: legacyCode }] } : { key: req.params.key },
+    let link = await SalesFormLink.findOne(
+      legacyCode ? { $or: [{ key: exact }, { _id: legacyCode }] } : { key: exact },
     ).lean();
+    // A bare product slug (`/f/efnbmms`) was a valid URL before one product
+    // could carry several questionnaires, and such links are already in
+    // customers' hands. Honour it only while the product has exactly one
+    // questionnaire, so a visitor is never silently shown a form meant for a
+    // different buyer category; the response's `key` then redirects them to
+    // the canonical URL.
+    if (!link && legacyCode) {
+      const forProduct = await SalesFormLink.find({
+        $or: [{ projectCode: legacyCode }, { _id: new RegExp(`^${escapeRegex(legacyCode)}:`) }],
+      }).limit(2).lean();
+      if (forProduct.length === 1) [link] = forProduct;
+    }
     const owner = link && await User.findOne({
       _id: link.owner, isActive: true, role: { $in: [ROLES.MEDIA_SALES, ROLES.ADMIN, ROLES.SUPER_ADMIN] },
     }).select('department').lean();
@@ -438,7 +458,11 @@ exports.resolveForm = async (req, res, next) => {
       return res.status(404).json({ error: 'This questionnaire is unavailable.' });
     }
     req.sharedForm = {
-      owner, categoryId: link.categoryId,
+      // The stored key is the canonical URL for this link. It must be carried
+      // through rather than rebuilt from the project code: a product with more
+      // than one questionnaire has a category-suffixed key, and rebuilding it
+      // yields the bare slug, which redirects the visitor to a dead URL.
+      owner, categoryId: link.categoryId, key: link.key,
       project: { code, name: products.get(code) },
     };
     next();
@@ -663,10 +687,10 @@ exports.listQuestions = async (req, res) => {
     }
 
     if (req.sharedForm) {
-      const { project, categoryId } = req.sharedForm;
+      const { project, categoryId, key } = req.sharedForm;
       filter.buyerCategoryId = { $in: [null, '', categoryId] };
       const questions = await SalesQuestion.find(filter).select('question options section').sort({ order: 1, createdAt: 1 });
-      return res.json({ success: true, data: { project, categoryId, questions, productGroups, key: projectSlug(project.code) } });
+      return res.json({ success: true, data: { project, categoryId, questions, productGroups, key } });
     }
     const questions = await SalesQuestion.find(filter).sort({ projectCode: 1, order: 1, createdAt: 1 });
     const canEdit = await canManageForm(req, normalizedProjectCode);

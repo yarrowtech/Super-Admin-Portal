@@ -19,6 +19,12 @@ const crmClientSchema = new mongoose.Schema({
   address:           { type: String, trim: true },
   // 'media' | 'marketing' | 'both'
   department:        { type: String, enum: ['media', 'marketing', 'both'], required: true },
+  // What kind of business the record is. `department` says which internal team
+  // owns it, which is a different question: an EFNBMMS restaurant and an
+  // EFNBMMS supplier are both 'marketing'. Imports that predate this field have
+  // no value, so the filter treats missing as 'unclassified' rather than
+  // guessing from the free-text notes.
+  category:          { type: String, enum: ['restaurant', 'vendor', 'other'] },
   // Hard link to a Project, so the CRM can be sliced project-wise. `relatedProject`
   // below is the older free-text field and is kept for records that predate this.
   project:           { type: mongoose.Schema.Types.ObjectId, ref: 'Project' },
@@ -45,6 +51,7 @@ const crmClientSchema = new mongoose.Schema({
 
 crmClientSchema.index({ department: 1, status: 1 });
 crmClientSchema.index({ project: 1, isActive: 1 });
+crmClientSchema.index({ project: 1, category: 1, isActive: 1 });
 crmClientSchema.index({ email: 1 });
 crmClientSchema.index({ clientId: 1 });
 
